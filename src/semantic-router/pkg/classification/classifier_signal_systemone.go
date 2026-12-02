@@ -93,6 +93,11 @@ const (
 	textLabelCurrentInstruction  = "Current instruction:"
 )
 
+// textStateAnswerBytes bounds an answer in a text state to its start and
+// end: enough to read the current instruction against, and the same for
+// every rule that reads the input, so rules of one input share one state.
+const textStateAnswerBytes = 2048
+
 // textSection is one labelled section of a text state.
 type textSection struct {
 	label string
@@ -190,7 +195,9 @@ func (r systemOneReading) historyTexts(input config.SystemOneInput) []string {
 // textSections are what a rule that renders text reads, in conversation
 // order and each capped as a part is: its earlier instructions, the previous
 // turns and the answer the current turn replies to, then the current turn.
-// A section with nothing to read is left out.
+// A rule that reads earlier instructions reads that answer too, and an
+// answer goes as its start and end (textStateAnswerBytes). A section with
+// nothing to read is left out.
 func (r systemOneReading) textSections(input config.SystemOneInput) []textSection {
 	read := make([]bool, len(r.turns))
 	if input.ReadsHistory() {
@@ -201,7 +208,7 @@ func (r systemOneReading) textSections(input config.SystemOneInput) []textSectio
 	for index := max(0, len(r.turns)-input.PreviousTurns); index < len(r.turns); index++ {
 		read[index] = true
 	}
-	if index := r.previousAnswerIndex(); input.PreviousAnswer && index >= 0 {
+	if index := r.previousAnswerIndex(); (input.PreviousAnswer || input.ReadsHistory()) && index >= 0 {
 		read[index] = true
 	}
 	var sections []textSection
@@ -214,7 +221,7 @@ func (r systemOneReading) textSections(input config.SystemOneInput) []textSectio
 		switch {
 		case !read[index]:
 		case turn.Role == "assistant":
-			add(textLabelPreviousAnswer, turn.Text)
+			add(textLabelPreviousAnswer, routingView(turn.Text, textStateAnswerBytes, config.DefaultRoutingViewHeadShare))
 		default:
 			add(textLabelPreviousInstruction, turn.Text)
 		}

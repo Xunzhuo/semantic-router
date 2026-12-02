@@ -194,6 +194,9 @@ func validateSystemOneInput(rule SystemOneRule) error {
 	if input.HistoryTurns < 0 || input.HistoryTurns > MaxSystemOneHistoryTurns {
 		return fmt.Errorf("input.history_turns must be within [0, %d]", MaxSystemOneHistoryTurns)
 	}
+	if input.MaxStateBytes < 0 {
+		return fmt.Errorf("input.max_state_bytes must be >= 0, got %d", input.MaxStateBytes)
+	}
 	if rule.EffectiveStage() == SystemOneStageRequest && (input.Answer || input.Context) {
 		return fmt.Errorf("input.answer and input.context read the model's answer and its grounding context, which a request-stage rule does not have; set stage: response, or read the request's tool results with input.tool_results")
 	}

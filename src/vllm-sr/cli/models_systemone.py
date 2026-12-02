@@ -134,6 +134,8 @@ class SystemOneInput(BaseModel):
     # hold text.
     request: bool | None = None
     render: Render | None = None
+    # Caps, tail-first, each conversation-sized part the rule reads.
+    max_state_bytes: int | None = Field(default=None, ge=0)
 
 
 def turnless_input_error(reads, stage: str | None) -> str | None:

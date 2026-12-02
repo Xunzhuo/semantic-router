@@ -81,7 +81,7 @@ recipes:
       turn_relation:
         - name: continues
           labels: [continue]
-          input: {history_turns: 1, render: text}
+          input: {history_turns: 1, render: text, max_state_bytes: 8000}
     decisions:
       - name: keep
         rules: {operator: OR, conditions: [{type: turn_relation, name: continues}, {type: user_feedback, name: wrong}]}
@@ -97,7 +97,7 @@ global:
       protection: {enabled: true, hold_decision_on_tool_turns: true}
 `)
 	}
-	cfg, err := ParseYAMLBytes(doc("{history_turns: 1, render: text}"))
+	cfg, err := ParseYAMLBytes(doc("{history_turns: 1, render: text, max_state_bytes: 8000}"))
 	if err != nil {
 		t.Fatalf("the keys load: %v", err)
 	}
@@ -108,12 +108,16 @@ global:
 		t.Fatalf("systemone input = %+v", input)
 	}
 	feedback, _ := cfg.ApplicationRuleByName(SignalTypeUserFeedback, "wrong")
-	if input := feedback.Rule.Input; input.HistoryTurns != 1 || !input.RendersText() || !input.PreviousAnswer {
+	if input := feedback.Rule.Input; input.HistoryTurns != 1 || !input.RendersText() || !input.PreviousAnswer || input.MaxStateBytes != 8000 {
 		t.Fatalf("user_feedback compiles to %+v", input)
+	}
+	if relation, _ := cfg.ApplicationRuleByName(SignalTypeTurnRelation, "continues"); relation.Rule.Input.MaxStateBytes != 8000 {
+		t.Fatalf("turn_relation compiles to %+v", relation.Rule.Input)
 	}
 	for input, want := range map[string]string{
 		"{history_turns: 33}":                    "signals.user_feedbacks[wrong]: input.history_turns must be within [0, 32]",
 		"{history_turns: 1, render: transcript}": "signals.user_feedbacks[wrong]: input.render must be parts or text",
+		"{max_state_bytes: -1}":                  "signals.user_feedbacks[wrong]: input.max_state_bytes must be >= 0",
 	} {
 		if _, err := ParseYAMLBytes(doc(input)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("input %s: error = %v, want %q", input, err, want)

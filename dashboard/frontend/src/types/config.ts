@@ -117,6 +117,8 @@ export interface SystemOneInput {
   request?: boolean
   // text sends a multi-part state as one labelled plain text, for deployments that take only text states
   render?: 'parts' | 'text'
+  // caps, tail-first, each conversation-sized part the rule reads
+  max_state_bytes?: number
 }
 
 export interface SystemOneSignal {

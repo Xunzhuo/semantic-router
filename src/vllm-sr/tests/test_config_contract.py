@@ -2,7 +2,7 @@ import re
 from typing import get_args
 
 import pytest
-from cli.algorithms import AlgorithmConfig
+from cli.algorithms import AlgorithmConfig, ModelRef
 from cli.config_contract import (
     QUORUM_FAILURE_POLICY_VALUES,
     UNKNOWN_POLICY_VALUES,
@@ -14,6 +14,7 @@ from cli.config_contract import (
 )
 from cli.models import (
     Decision,
+    DecisionRetention,
     PIIRule,
     Projections,
     RouterLearningProtectionConfig,
@@ -52,16 +53,11 @@ def test_text_state_keys_load_for_systemone_and_application_rules():
         "instructions": "What does the instruction ask for?",
         "choices": [{"key": "plan"}, {"key": "implement"}],
     }
-    rule = SystemOneRule(
-        name="role", question=question, input={"history_turns": 1, "render": "text"}
-    )
+    text_input = {"history_turns": 1, "render": "text", "max_state_bytes": 8000}
+    rule = SystemOneRule(name="role", question=question, input=text_input)
     assert rule.model_dump(exclude_none=True)["input"]["render"] == "text"
-    assert (
-        UserFeedback(
-            name="wrong", input={"history_turns": 1, "render": "text"}
-        ).input.history_turns
-        == 1
-    )
+    assert UserFeedback(name="wrong", input=text_input).input.max_state_bytes == 8000
+    assert TurnRelationRule(name="reask", input=text_input).input.history_turns == 1
     assert (
         "history_turns"
         not in TurnRelationRule(name="reask", input={"previous_turns": 2}).model_dump(
@@ -76,9 +72,24 @@ def test_text_state_keys_load_for_systemone_and_application_rules():
         ({"history_turns": 33}, "less than or equal to 32"),
         ({"render": "json"}, "'parts' or 'text'"),
         ({"render": "text", "tool_results": True}, "never tool results"),
+        ({"max_state_bytes": -1}, "greater than or equal to 0"),
     ):
         with pytest.raises(ValueError, match=re.escape(message)):
             SystemOneRule(name="role", question=question, input=input_value)
+
+
+def test_ladder_keys_survive_the_cli():
+    ref = ModelRef(model="mid-a", rung=1)
+    assert ref.model_dump(exclude_none=True) == {"model": "mid-a", "rung": 1}
+    assert DecisionRetention(move="up").move == "up"
+    for retention, message in (
+        ({"move": "sideways"}, "'up', 'down' or 'keep'"),
+        ({"move": "keep", "keep_current_model": True}, "use move: keep"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(message)):
+            DecisionRetention(**retention)
+    with pytest.raises(ValueError, match=re.escape("greater than or equal to 0")):
+        ModelRef(model="mid-a", rung=-1)
 
 
 def test_unknown_policy_literal_matches_allowed_values():

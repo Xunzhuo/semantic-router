@@ -211,7 +211,7 @@ func TestToolTurnsHoldTheInstructionDecisionWithoutDecisionCalls(t *testing.T) {
 	if turn.decision != "implement" || turn.model != "fast" || decider.calls() != 2 {
 		t.Fatalf("new instruction: %s on %s after %d calls, want implement on fast after 2", turn.decision, turn.model, decider.calls())
 	}
-	if want := "Previous instruction:\nPlan the cache migration.\n\nCurrent instruction:\nNow implement step one."; decider.states[1] != want {
+	if want := "Previous instruction:\nPlan the cache migration.\n\nPrevious answer:\nPlan: move the reads, then the writes.\n\nCurrent instruction:\nNow implement step one."; decider.states[1] != want {
 		t.Fatalf("the new instruction's state = %q, want %q", decider.states[1], want)
 	}
 	turn = routeAgentTurn(t, router, "s1", append(implement, agentToolCall("e1", "Edit"), agentToolResult("e1", "edited")))

@@ -94,6 +94,7 @@ class UserFeedbackInput(BaseModel):
         default=None, ge=0, le=MAX_SYSTEMONE_HISTORY_TURNS
     )
     render: Render | None = None
+    max_state_bytes: int | None = Field(default=None, ge=0)
 
 
 class UserFeedback(ApplicationRule):
@@ -187,6 +188,7 @@ class TurnRelationInput(BaseModel):
         default=None, ge=0, le=MAX_SYSTEMONE_HISTORY_TURNS
     )
     render: Render | None = None
+    max_state_bytes: int | None = Field(default=None, ge=0)
 
 
 class TurnRelationRule(ApplicationRule):

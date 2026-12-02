@@ -302,13 +302,20 @@ On an agent session's second instruction the model reads:
 Previous instruction:
 Plan the cache migration.
 
+Previous answer:
+Plan: move the reads, then the writes.
+
 Current instruction:
 Now write the tests.
 ```
 
 - An earlier instruction is a `Previous instruction:` section. An assistant
-  turn the rule reads, through `previous_turns` or as the answer a
-  `user_feedbacks` rule judges, is a `Previous answer:` section.
+  turn the rule reads is a `Previous answer:` section: through
+  `previous_turns`, or the answer the current instruction replies to, which a
+  rule that reads earlier instructions (`history_turns`, `history`) and a
+  `user_feedbacks` rule read.
+- An answer goes as its first and last bytes, 2 KB at most, enough to read
+  the current instruction against.
 - A text state never carries tool results: the configuration refuses
   `render: text` with `input.tool_results`, at the response stage, and on a
   `span` question, whose spans are places in the text it reads.
@@ -318,8 +325,10 @@ Now write the tests.
   section, so a long earlier turn never pushes the current instruction out.
 
 [`user_feedbacks`](application/user-feedback) and
-[`turn_relation`](application/turn-relation) rules take `input.history_turns`
-and `input.render` too.
+[`turn_relation`](application/turn-relation) rules take `input.history_turns`,
+`input.render` and `input.max_state_bytes` too. Rules of one deployment that
+read the same input, a `systemone` rule's and theirs alike, read the same
+text: the stage asks all their questions about one state, in one call.
 
 ### Read the whole input
 

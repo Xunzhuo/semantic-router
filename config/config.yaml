@@ -536,6 +536,7 @@ recipes:
           input:
             history_turns: 1
             render: text
+            max_state_bytes: 8000
           deployment: primary
           timeout_ms: 300
       language:
@@ -867,8 +868,10 @@ recipes:
           input:
             tool_results: true
             request: false
-        # The previous instruction and the current one go as one labelled text,
-        # for a deployment whose gateway takes text states only.
+        # The previous instruction, a short previous answer and the current
+        # instruction go as one labelled text, for a deployment whose gateway
+        # takes text states only. Rules asking one deployment with the same
+        # input share that text: one state of the stage's one call.
         - name: instruction_follow_up
           description: Whether the instruction follows up on the previous instruction.
           deployment: decision-gateway
@@ -878,6 +881,7 @@ recipes:
           input:
             history_turns: 1
             render: text
+            max_state_bytes: 8000
         # Image and video parts of the current turn go to a deployment that
         # declares the input modality (input.audio is refused until one can).
         - name: chart_request
@@ -989,6 +993,7 @@ recipes:
           input:
             history_turns: 1
             render: text
+            max_state_bytes: 8000
     projections:
       # A partition keeps the highest-scoring member of a group of domain rules.
       partitions:
@@ -2126,6 +2131,28 @@ recipes:
               add:
                 - name: x-escalation-reason
                   value: repeated-question
+
+      # retention.move routes from the model Router Learning protection holds
+      # for the conversation: up to the rung above it on this ladder (the top
+      # rung stays), down to the rung below, keep to its own rung. The models
+      # of one rung are one step, the first its primary and the others its
+      # failover. With nothing held, or a held model off the ladder, the
+      # decision does not apply and the next matching decision routes.
+      - name: wrong_answer_escalation
+        description: Move one rung up from the held model when the user says the answer was wrong.
+        priority: 113
+        rules:
+          operator: AND
+          conditions:
+            - type: user_feedback
+              name: wrong_answer
+        modelRefs:
+          - model: qwen3-8b
+            rung: 0
+          - model: qwen3-32b
+            rung: 1
+        retention:
+          move: up
 
       # A route action sends every request matching this decision to
       # action.destination, overriding a caller-pinned model, so a detected

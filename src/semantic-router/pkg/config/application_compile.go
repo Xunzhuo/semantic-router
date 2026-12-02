@@ -129,7 +129,7 @@ func (c *RouterConfig) applicationRuleSpecs() []applicationRuleSpec {
 		specs = append(specs, applicationRuleSpec{
 			signalType: SignalTypeUserFeedback, preset: presets.Feedback, name: r.Name, description: r.Description,
 			deployment: r.Deployment, labels: r.Labels, predicate: r.Predicate, timeoutMs: r.TimeoutMs,
-			input: SystemOneInput{HistoryTurns: r.Input.HistoryTurns, Render: r.Input.Render},
+			input: SystemOneInput{HistoryTurns: r.Input.HistoryTurns, Render: r.Input.Render, MaxStateBytes: r.Input.MaxStateBytes},
 		})
 	}
 	for _, r := range c.JailbreakRules {
@@ -175,7 +175,10 @@ func (c *RouterConfig) applicationRuleSpecs() []applicationRuleSpec {
 		specs = append(specs, applicationRuleSpec{
 			signalType: SignalTypeTurnRelation, preset: presets.TurnRelation, name: r.Name, description: r.Description,
 			deployment: r.Deployment, labels: r.Labels, timeoutMs: r.TimeoutMs,
-			input: SystemOneInput{PreviousTurns: r.Input.PreviousTurns, HistoryTurns: r.Input.HistoryTurns, Render: r.Input.Render},
+			input: SystemOneInput{
+				PreviousTurns: r.Input.PreviousTurns, HistoryTurns: r.Input.HistoryTurns, Render: r.Input.Render,
+				MaxStateBytes: r.Input.MaxStateBytes,
+			},
 		})
 	}
 	for _, r := range c.ComplexityRules {

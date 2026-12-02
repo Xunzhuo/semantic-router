@@ -22155,6 +22155,9 @@
                                                 },
                                                 "Weight": {
                                                   "type": "number"
+                                                },
+                                                "rung": {
+                                                  "type": "integer"
                                                 }
                                               },
                                               "required": [
@@ -22250,6 +22253,9 @@
                                         },
                                         "Weight": {
                                           "type": "number"
+                                        },
+                                        "rung": {
+                                          "type": "integer"
                                         }
                                       },
                                       "required": [
@@ -22305,6 +22311,9 @@
                                                   },
                                                   "Weight": {
                                                     "type": "number"
+                                                  },
+                                                  "rung": {
+                                                    "type": "integer"
                                                   }
                                                 },
                                                 "required": [
@@ -30154,6 +30163,9 @@
                                           },
                                           "Weight": {
                                             "type": "number"
+                                          },
+                                          "rung": {
+                                            "type": "integer"
                                           }
                                         },
                                         "required": [
@@ -30249,6 +30261,9 @@
                                   },
                                   "Weight": {
                                     "type": "number"
+                                  },
+                                  "rung": {
+                                    "type": "integer"
                                   }
                                 },
                                 "required": [
@@ -30304,6 +30319,9 @@
                                             },
                                             "Weight": {
                                               "type": "number"
+                                            },
+                                            "rung": {
+                                              "type": "integer"
                                             }
                                           },
                                           "required": [
@@ -37368,6 +37386,9 @@
                                       },
                                       "Weight": {
                                         "type": "number"
+                                      },
+                                      "rung": {
+                                        "type": "integer"
                                       }
                                     },
                                     "required": [
@@ -37463,6 +37484,9 @@
                               },
                               "Weight": {
                                 "type": "number"
+                              },
+                              "rung": {
+                                "type": "integer"
                               }
                             },
                             "required": [
@@ -37518,6 +37542,9 @@
                                         },
                                         "Weight": {
                                           "type": "number"
+                                        },
+                                        "rung": {
+                                          "type": "integer"
                                         }
                                       },
                                       "required": [
@@ -39084,6 +39111,9 @@
                                           },
                                           "Weight": {
                                             "type": "number"
+                                          },
+                                          "rung": {
+                                            "type": "integer"
                                           }
                                         },
                                         "required": [
@@ -39179,6 +39209,9 @@
                                   },
                                   "Weight": {
                                     "type": "number"
+                                  },
+                                  "rung": {
+                                    "type": "integer"
                                   }
                                 },
                                 "required": [
@@ -39234,6 +39267,9 @@
                                             },
                                             "Weight": {
                                               "type": "number"
+                                            },
+                                            "rung": {
+                                              "type": "integer"
                                             }
                                           },
                                           "required": [

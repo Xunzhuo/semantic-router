@@ -49,7 +49,9 @@ func askTextStateRule(t *testing.T, rule config.SystemOneRule, reading systemOne
 	return decider.asked[0]
 }
 
-func TestTextStateReadsTheLastInstructionsAndTheCurrentOne(t *testing.T) {
+// A text state that reads earlier instructions reads the answer the current
+// instruction replies to beside them, and no earlier answer or tool result.
+func TestTextStateReadsTheLastInstructionsTheAnswerAndTheCurrentOne(t *testing.T) {
 	reading := systemOneReading{
 		request:     "Now write the tests.",
 		turns:       agentSessionTurns(),
@@ -57,15 +59,33 @@ func TestTextStateReadsTheLastInstructionsAndTheCurrentOne(t *testing.T) {
 		toolResults: []string{"cache.go: 412 lines"},
 	}
 	asked := askTextStateRule(t, roleRule(config.SystemOneInput{HistoryTurns: 1, Render: config.SystemOneRenderText}), reading)
-	want := "Previous instruction:\nImplement step one.\n\nCurrent instruction:\nNow write the tests."
+	want := "Previous instruction:\nImplement step one.\n\nPrevious answer:\nStep one is done.\n\nCurrent instruction:\nNow write the tests."
 	if asked.State != want || asked.Parts != nil {
 		t.Fatalf("state = %q (parts %v), want %q", asked.State, asked.Parts, want)
 	}
 
 	asked = askTextStateRule(t, roleRule(config.SystemOneInput{HistoryTurns: 2, Render: config.SystemOneRenderText}), reading)
-	want = "Previous instruction:\nPlan the cache migration.\n\nPrevious instruction:\nImplement step one.\n\nCurrent instruction:\nNow write the tests."
+	want = "Previous instruction:\nPlan the cache migration.\n\nPrevious instruction:\nImplement step one.\n\nPrevious answer:\nStep one is done.\n\nCurrent instruction:\nNow write the tests."
 	if asked.State != want {
 		t.Fatalf("two instructions: state = %q, want %q", asked.State, want)
+	}
+}
+
+// An answer goes into a text state as its start and its end, whatever
+// max_state_bytes lets a turn carry.
+func TestTextStateShortensTheAnswerToItsStartAndEnd(t *testing.T) {
+	answer := "I changed the read path. " + strings.Repeat("Detail of the change. ", 400) + "Shall I do the writes next?"
+	turns := []ConversationTurn{{Role: "user", Text: "Implement step one."}, {Role: "assistant", Text: answer}}
+	asked := askTextStateRule(t, roleRule(config.SystemOneInput{HistoryTurns: 1, Render: config.SystemOneRenderText, MaxStateBytes: 8000}),
+		systemOneReading{request: "Yes, go on.", turns: turns})
+	_, rest, found := strings.Cut(asked.State, "\n\nPrevious answer:\n")
+	shown, current, ended := strings.Cut(rest, "\n\nCurrent instruction:\n")
+	if !found || !ended || current != "Yes, go on." {
+		t.Fatalf("state lost a section: %q", asked.State)
+	}
+	if len(shown) > textStateAnswerBytes || !strings.HasPrefix(shown, "I changed the read path.") ||
+		!strings.HasSuffix(shown, "Shall I do the writes next?") {
+		t.Fatalf("answer section is %d bytes (budget %d) or lost its start or end: %.200q", len(shown), textStateAnswerBytes, shown)
 	}
 }
 
@@ -146,7 +166,7 @@ func TestTurnRelationHistoryTurnsReplacesThePresetTurns(t *testing.T) {
 	classifier := newApplicationTestClassifier(t, cfg, decider)
 	classifier.evaluateApplicationSignals(context.Background(), newSignalResults(), &sync.Mutex{}, config.SignalTypeTurnRelation,
 		systemOneReading{request: "Continue with step two.", turns: agentSessionTurns()}, usedApplicationRules(cfg))
-	want := "Previous instruction:\nImplement step one.\n\nCurrent instruction:\nContinue with step two."
+	want := "Previous instruction:\nImplement step one.\n\nPrevious answer:\nStep one is done.\n\nCurrent instruction:\nContinue with step two."
 	if len(decider.asked) != 1 || decider.asked[0].State != want {
 		t.Fatalf("asked = %+v, want state %q", decider.asked, want)
 	}

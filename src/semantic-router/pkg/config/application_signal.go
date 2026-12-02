@@ -61,10 +61,12 @@ type UserFeedbackRule struct {
 
 // UserFeedbackRuleInput adds to the current user turn and the answer it
 // replies to, which a user_feedback rule always reads, the last HistoryTurns
-// earlier user instructions, and says how the state goes (SystemOneInput).
+// earlier user instructions, and says how the state goes and how much of
+// each turn it carries (SystemOneInput).
 type UserFeedbackRuleInput struct {
-	HistoryTurns int    `yaml:"history_turns,omitempty"`
-	Render       string `yaml:"render,omitempty" jsonschema:"enum=parts,enum=text"`
+	HistoryTurns  int    `yaml:"history_turns,omitempty"`
+	Render        string `yaml:"render,omitempty" jsonschema:"enum=parts,enum=text"`
+	MaxStateBytes int    `yaml:"max_state_bytes,omitempty"`
 }
 
 // JailbreakRule matches a prompt injection or jailbreak attempt in the
@@ -187,11 +189,13 @@ type TurnRelationRule struct {
 // TurnRelationRuleInput is how many turns before the current one a
 // turn_relation rule reads (default 4). HistoryTurns reads the last N
 // earlier user instructions instead of those turns, unless PreviousTurns is
-// also set; Render says how the state goes (SystemOneInput).
+// also set; Render and MaxStateBytes say how the state goes and how much of
+// each turn it carries (SystemOneInput).
 type TurnRelationRuleInput struct {
 	PreviousTurns int    `yaml:"previous_turns,omitempty"`
 	HistoryTurns  int    `yaml:"history_turns,omitempty"`
 	Render        string `yaml:"render,omitempty" jsonschema:"enum=parts,enum=text"`
+	MaxStateBytes int    `yaml:"max_state_bytes,omitempty"`
 }
 
 // ComplexityRule matches how difficult the request is: easy, medium or
