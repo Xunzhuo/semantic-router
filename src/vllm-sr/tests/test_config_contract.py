@@ -12,7 +12,15 @@ from cli.config_contract import (
     build_signal_reference_index,
     signal_reference_exists,
 )
-from cli.models import Decision, PIIRule, Projections, Signals
+from cli.models import (
+    Decision,
+    PIIRule,
+    Projections,
+    RouterLearningProtectionConfig,
+    Signals,
+)
+from cli.models_application import TurnRelationRule, UserFeedback
+from cli.models_systemone import SystemOneRule
 
 
 def test_pii_input_survives_cli_round_trip_and_rejects_unknown_fields():
@@ -36,6 +44,41 @@ def test_pii_input_can_leave_the_user_turn_out_only_with_something_else_to_read(
         ValueError, match=re.escape("input.history or input.tool_results")
     ):
         PIIRule(name="nothing", input={"request": False})
+
+
+def test_text_state_keys_load_for_systemone_and_application_rules():
+    question = {
+        "type": "choice",
+        "instructions": "What does the instruction ask for?",
+        "choices": [{"key": "plan"}, {"key": "implement"}],
+    }
+    rule = SystemOneRule(
+        name="role", question=question, input={"history_turns": 1, "render": "text"}
+    )
+    assert rule.model_dump(exclude_none=True)["input"]["render"] == "text"
+    assert (
+        UserFeedback(
+            name="wrong", input={"history_turns": 1, "render": "text"}
+        ).input.history_turns
+        == 1
+    )
+    assert (
+        "history_turns"
+        not in TurnRelationRule(name="reask", input={"previous_turns": 2}).model_dump(
+            exclude_none=True
+        )["input"]
+    )
+    assert RouterLearningProtectionConfig(
+        hold_decision_on_tool_turns=True
+    ).hold_decision_on_tool_turns
+
+    for input_value, message in (
+        ({"history_turns": 33}, "less than or equal to 32"),
+        ({"render": "json"}, "'parts' or 'text'"),
+        ({"render": "text", "tool_results": True}, "never tool results"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(message)):
+            SystemOneRule(name="role", question=question, input=input_value)
 
 
 def test_unknown_policy_literal_matches_allowed_values():

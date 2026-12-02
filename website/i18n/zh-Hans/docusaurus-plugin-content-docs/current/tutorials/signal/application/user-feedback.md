@@ -3,7 +3,7 @@ is_mtpe: false
 translation:
   source_commit: "118fb72eb67a0e7193697e350d7b494dc016631e"
   source_file: "docs/tutorials/signal/application/user-feedback.md"
-  outdated: false
+  outdated: true
 ---
 
 # 用户反馈信号 {#user-feedback-signal}

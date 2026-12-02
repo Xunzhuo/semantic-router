@@ -50,12 +50,21 @@ type FactCheckRule struct {
 // predicate. A rule without labels matches nothing itself; its conditions
 // name one.
 type UserFeedbackRule struct {
-	Name        string            `yaml:"name"`
-	Description string            `yaml:"description,omitempty"`
-	Labels      []string          `yaml:"labels,omitempty"`
-	Predicate   *NumericPredicate `yaml:"predicate,omitempty"`
-	Deployment  string            `yaml:"deployment,omitempty"`
-	TimeoutMs   int               `yaml:"timeout_ms,omitempty"`
+	Name        string                `yaml:"name"`
+	Description string                `yaml:"description,omitempty"`
+	Labels      []string              `yaml:"labels,omitempty"`
+	Predicate   *NumericPredicate     `yaml:"predicate,omitempty"`
+	Input       UserFeedbackRuleInput `yaml:"input,omitempty"`
+	Deployment  string                `yaml:"deployment,omitempty"`
+	TimeoutMs   int                   `yaml:"timeout_ms,omitempty"`
+}
+
+// UserFeedbackRuleInput adds to the current user turn and the answer it
+// replies to, which a user_feedback rule always reads, the last HistoryTurns
+// earlier user instructions, and says how the state goes (SystemOneInput).
+type UserFeedbackRuleInput struct {
+	HistoryTurns int    `yaml:"history_turns,omitempty"`
+	Render       string `yaml:"render,omitempty" jsonschema:"enum=parts,enum=text"`
 }
 
 // JailbreakRule matches a prompt injection or jailbreak attempt in the
@@ -176,9 +185,13 @@ type TurnRelationRule struct {
 }
 
 // TurnRelationRuleInput is how many turns before the current one a
-// turn_relation rule reads (default 4).
+// turn_relation rule reads (default 4). HistoryTurns reads the last N
+// earlier user instructions instead of those turns, unless PreviousTurns is
+// also set; Render says how the state goes (SystemOneInput).
 type TurnRelationRuleInput struct {
-	PreviousTurns int `yaml:"previous_turns,omitempty"`
+	PreviousTurns int    `yaml:"previous_turns,omitempty"`
+	HistoryTurns  int    `yaml:"history_turns,omitempty"`
+	Render        string `yaml:"render,omitempty" jsonschema:"enum=parts,enum=text"`
 }
 
 // ComplexityRule matches how difficult the request is: easy, medium or
