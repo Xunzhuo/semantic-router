@@ -8,6 +8,7 @@ import (
 
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/classification"
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/config"
+	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/headers"
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/llmprotocol"
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/modelservice"
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/protocolcodec"
@@ -152,6 +153,14 @@ func agentAssistantText(text string) map[string]any {
 	return map[string]any{"role": "assistant", "content": text}
 }
 
+// learningTraceOf is the learning member of the x-vsr-trace a caller allowed
+// the debug headers gets.
+func learningTraceOf(t *testing.T, ctx *RequestContext) string {
+	t.Helper()
+	ctx.Headers[headers.VSRDebug] = "true"
+	return traceMembersOf(t, responseTrace(ctx))[headers.TraceLearning]
+}
+
 func (turn agentTurn) protectionAction() string {
 	if policy, ok := turn.ctx.VSRLearningPolicies.Policy(routerLearningMethodProtection); ok {
 		return string(policy.Action)
@@ -190,6 +199,10 @@ func TestToolTurnsHoldTheInstructionDecisionWithoutDecisionCalls(t *testing.T) {
 		}
 		if !turn.ctx.CacheWriteBypass {
 			t.Fatal("a held turn's answer must not be written to the response cache")
+		}
+		want := "(protection;action=hold_decision;scope=conversation;reason=tool_loop_continuation)"
+		if got := learningTraceOf(t, turn.ctx); got != want {
+			t.Fatalf("x-vsr-trace learning = %s, want %s", got, want)
 		}
 	}
 
@@ -257,6 +270,10 @@ func TestKeepCurrentModelKeepsTheHeldModel(t *testing.T) {
 	policy, _ := turn.ctx.VSRLearningPolicies.Policy(routerLearningMethodProtection)
 	if policy.Action != routerLearningActionHoldCurrent || policy.Reason != protectionReasonKeepCurrentModel {
 		t.Fatalf("protection policy = %s/%s, want hold_current/%s", policy.Action, policy.Reason, protectionReasonKeepCurrentModel)
+	}
+	want := "(protection;action=hold_current;scope=conversation;reason=retention_keep_current_model)"
+	if got := learningTraceOf(t, turn.ctx); got != want {
+		t.Fatalf("x-vsr-trace learning = %s, want %s", got, want)
 	}
 
 	fresh, _ := agentSessionRouter(t, agentSessionConfig("{history_turns: 1, render: text}",
