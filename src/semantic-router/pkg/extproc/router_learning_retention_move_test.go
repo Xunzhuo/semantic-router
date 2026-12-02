@@ -7,6 +7,7 @@ import (
 
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/config"
 	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/headers"
+	"github.com/vllm-project/semantic-router/src/semantic-router/pkg/llmprotocol"
 )
 
 // ladderRefs is a three-rung ladder: one model at the bottom, two vendors in
@@ -292,6 +293,26 @@ func TestRetentionMoveNeedsARungThatServes(t *testing.T) {
 	turn := session.instruct("That is wrong, here is the log:\n" + strings.Repeat("read miss on key cache:42\n", 40))
 	if turn.decision != "catch_all" || turn.model != "small" {
 		t.Fatalf("a top rung too small for the request: %s on %s, want catch_all on small", turn.decision, turn.model)
+	}
+}
+
+// A Messages model on the target rung serves a request that carries seed and
+// a penalty, which Messages has no control for: the move up reaches it.
+func TestRetentionMoveReachesAMessagesRungDespiteOptionalSampling(t *testing.T) {
+	document := strings.Replace(ladderConfig("{enabled: true, scope: conversation}"),
+		"    - name: top\n      backend_refs: [{endpoint: 127.0.0.1:8003, provider: vllm}]",
+		"    - name: top\n      api_format: messages\n      backend_refs: [{endpoint: 127.0.0.1:8003, provider: anthropic}]", 1)
+	router, _ := agentSessionRouter(t, document, "start", "up")
+	plan := []map[string]any{agentUserText("Plan the cache migration.")}
+	chat := func(messages []map[string]any) map[string]any {
+		return map[string]any{"model": "vllm-sr/auto", "max_tokens": 64, "seed": 7, "frequency_penalty": 0.5, "messages": messages}
+	}
+	if turn := routeTurn(t, router, "s1", llmprotocol.OpenAIChatV1, chat(plan)); turn.model != "mid-b" {
+		t.Fatalf("start routes to %s", turn.model)
+	}
+	turn := routeTurn(t, router, "s1", llmprotocol.OpenAIChatV1, chat(append(plan, agentAssistantText("Done."), agentUserText("That plan is wrong."))))
+	if turn.decision != "up" || turn.model != "top" {
+		t.Fatalf("seed kept the move off the Messages rung: %s on %s, want up on top", turn.decision, turn.model)
 	}
 }
 

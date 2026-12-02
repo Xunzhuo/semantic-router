@@ -116,8 +116,14 @@ type agentTurn struct {
 // session decision as a dispatched request does.
 func routeAgentTurn(t *testing.T, router *OpenAIRouter, session string, messages []map[string]any) agentTurn {
 	t.Helper()
-	body := mustToolLoopJSON(t, map[string]any{"model": "vllm-sr/auto", "max_tokens": 64, "messages": messages})
-	request, _, _, err := protocolcodec.NewBuiltinEngine().DecodeRequest(llmprotocol.AnthropicMessagesV1, body)
+	return routeTurn(t, router, session, llmprotocol.AnthropicMessagesV1, map[string]any{"model": "vllm-sr/auto", "max_tokens": 64, "messages": messages})
+}
+
+// routeTurn routes a request of the session in format as live routing does,
+// then commits the session decision as a dispatched request does.
+func routeTurn(t *testing.T, router *OpenAIRouter, session string, format llmprotocol.WireFormat, fields map[string]any) agentTurn {
+	t.Helper()
+	request, _, _, err := protocolcodec.NewBuiltinEngine().DecodeRequest(format, mustToolLoopJSON(t, fields))
 	if err != nil {
 		t.Fatal(err)
 	}
