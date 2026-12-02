@@ -61,7 +61,7 @@ components otherwise default to enabled when the master switch is enabled.
 
 | Scope | What is protected | What can re-route |
 | --- | --- | --- |
-| `conversation` | Turns sharing one `x-conversation-id`; without one, turns of the session that share how their conversation starts. | A new `x-conversation-id` or a new conversation in the same `x-session-id`, or an explicit release. |
+| `conversation` | Turns sharing one `x-conversation-id`; without one, turns of one Codex thread (`thread-id`), or turns of the session that share how their conversation starts. | A new `x-conversation-id` or a new conversation in the same `x-session-id`, or an explicit release. |
 | `session` | Turns sharing one `x-session-id`. | Idle timeout, a decision with `adaptations.mode: bypass`, or an explicit release. |
 
 - **Use `conversation`** when each agent run should be routed on its own. A
@@ -77,7 +77,13 @@ If the session header is missing, protection fails open and records
 diagnostics instead of failing the request. A missing conversation header is
 not a failure: under `scope: conversation` the Router names the conversation by
 how it starts, its first instructions and user message, so each conversation of
-the session keeps its own key. See
+the session keeps its own key. A Codex request is named by its thread instead,
+its `thread-id` or the `thread_id` of its turn metadata, which outlives the
+compactions that rewrite how a conversation starts.
+On `/v1/responses` a request is named either way only when it carries its whole
+conversation, with `store: false` and no `previous_response_id`, as Codex
+sends it; a request that continues stored state needs a conversation header.
+See
 [Session identification](../../api/session-identification#choose-the-identity-you-need).
 
 ### Agents that delegate to subagents
@@ -106,6 +112,10 @@ protection:
   after `codex exec resume`, so protection holds the root and each child on
   their own models for the whole session. `codex exec review` starts a new
   session, so its review child gets its own key either way.
+- **Codex side calls**, its compaction (a tool-less call whose last user
+  message is its checkpoint prompt) and its title thread, are held under a key
+  of their own class, as Claude Code's side requests are, so they never set or
+  move the model of the thread they serve.
 - **Claude Code side requests**, such as its session title and its
   compactions, carry the session ID of the agent they serve. With
   `CLAUDE_CODE_GATEWAY_HINT_HEADERS=1` Claude Code also sends
@@ -230,7 +240,12 @@ With the hold, a request that continues an active tool loop reuses the
 decision and the model its protection key holds from the request that gave
 the instruction. A request continues a tool loop when its last message is a
 tool result, its user text came beside tool results, or the last assistant
-message called a tool.
+message called a tool. On `/v1/responses` a tool result is a
+`function_call_output` or `custom_tool_call_output` item and a call is a
+`function_call` or `custom_tool_call` item, such as Codex's `exec_command`, the
+MCP tools it declares in a namespace, and `apply_patch`. The reasoning items
+Codex sends before its calls do not end a tool loop, and the instruction is
+the last user message item.
 
 - **No decision-model call.** The turn's request-stage signals and the
   decision's algorithm do not run. The decision's plugins, the model's
