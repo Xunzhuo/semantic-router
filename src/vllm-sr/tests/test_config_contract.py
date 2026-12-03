@@ -2,7 +2,7 @@ import re
 from typing import get_args
 
 import pytest
-from cli.algorithms import AlgorithmConfig
+from cli.algorithms import AlgorithmConfig, ModelRef
 from cli.config_contract import (
     QUORUM_FAILURE_POLICY_VALUES,
     UNKNOWN_POLICY_VALUES,
@@ -14,6 +14,7 @@ from cli.config_contract import (
 )
 from cli.models import (
     Decision,
+    DecisionRetention,
     PIIRule,
     Projections,
     RouterLearningProtectionConfig,
@@ -66,6 +67,20 @@ def test_hold_decision_on_tool_turns_loads_as_a_boolean():
     ).hold_decision_on_tool_turns
     with pytest.raises(ValueError):
         RouterLearningProtectionConfig(hold_decision_on_tool_turns="yes")
+
+
+def test_ladder_keys_survive_the_cli():
+    ref = ModelRef(model="mid-a", rung=1)
+    assert ref.model_dump(exclude_none=True) == {"model": "mid-a", "rung": 1}
+    assert DecisionRetention(move="up").move == "up"
+    for retention, message in (
+        ({"move": "sideways"}, "'up', 'down' or 'keep'"),
+        ({"move": "keep", "keep_current_model": True}, "use move: keep"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(message)):
+            DecisionRetention(**retention)
+    with pytest.raises(ValueError, match=re.escape("greater than or equal to 0")):
+        ModelRef(model="mid-a", rung=-1)
 
 
 def test_unknown_policy_literal_matches_allowed_values():
