@@ -95,7 +95,12 @@ The steps of one rung are one step: the first is its primary and the other
 models, in order, its failover. A step alone on its rung fails over to the
 nearest rungs that hold another model instead: the one above first, then the
 one below. The same model at another effort is never a failover. A second
-vendor's top model can sit on its own rung above the top one.
+vendor's top model can sit on its own rung above the top one. A request a move
+takes up the ladder fails over on a server error, or an error reply with an
+empty body, even when the decision's `fallback.retryable_status_codes` does not
+list the status: an escalation that fails would otherwise hand the stronger
+model's error to the client. A refusal of the caller's credential (401, 403)
+or rate (429) still follows the policy.
 
 ```yaml
       - name: escalate

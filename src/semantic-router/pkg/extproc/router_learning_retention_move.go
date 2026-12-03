@@ -336,6 +336,12 @@ func (ctx *RequestContext) movesStep() bool {
 	return false
 }
 
+// escalates reports whether a retention move took the request up its ladder:
+// a higher effort or the next model.
+func (ctx *RequestContext) escalates() bool {
+	return ctx != nil && (ctx.ladderMove == headers.LadderMoveEffortUp || ctx.ladderMove == headers.LadderMoveModelUp)
+}
+
 // ladderStepName names a step in selection reasoning: its model and, with
 // reasoning on, its effort.
 func ladderStepName(step config.ModelRef) string {
