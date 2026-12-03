@@ -267,21 +267,31 @@ func (b *servedModelBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"error":{"message":"overloaded","type":"server_error"}}`))
 		return
 	}
+	// The effort models report how many output tokens went to reasoning.
+	reasons := strings.HasPrefix(model, "effort-")
 	if strings.HasSuffix(r.URL.Path, "/messages") {
+		usage := map[string]any{"input_tokens": 200, "output_tokens": 100, "cache_read_input_tokens": 1500, "cache_creation_input_tokens": 300}
+		if reasons {
+			usage["output_tokens_details"] = map[string]any{"thinking_tokens": 40}
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id": "msg-1", "type": "message", "role": "assistant", "model": model, "stop_reason": "end_turn",
 			"content": []any{map[string]any{"type": "text", "text": "ok from " + model}},
-			"usage":   map[string]any{"input_tokens": 200, "output_tokens": 100, "cache_read_input_tokens": 1500, "cache_creation_input_tokens": 300},
+			"usage":   usage,
 		})
 		return
+	}
+	usage := map[string]any{
+		"prompt_tokens": 2000, "completion_tokens": 100, "total_tokens": 2100,
+		"prompt_tokens_details": map[string]any{"cached_tokens": 1500, "cache_write_tokens": 300},
+	}
+	if reasons {
+		usage["completion_tokens_details"] = map[string]any{"reasoning_tokens": 60}
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"id": "chat-1", "object": "chat.completion", "created": 1, "model": model,
 		"choices": []any{map[string]any{"index": 0, "finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": "ok from " + model}}},
-		"usage": map[string]any{
-			"prompt_tokens": 2000, "completion_tokens": 100, "total_tokens": 2100,
-			"prompt_tokens_details": map[string]any{"cached_tokens": 1500, "cache_write_tokens": 300},
-		},
+		"usage":   usage,
 	})
 }
 
@@ -326,6 +336,7 @@ func newServedModelHarness(t *testing.T, edits ...func(string) string) *servedMo
 // the Replay record it left and the models its upstream calls named.
 type servedCall struct {
 	status int
+	header routing.Header
 	body   []byte
 	record routerreplay.RoutingRecord
 	called []string
@@ -367,7 +378,7 @@ func (h *servedModelHarness) send(t *testing.T, path, body string, header ...rou
 		_ = result.Response.Body.Close()
 	}
 	plan.Finish(nil)
-	call := servedCall{status: answer.Status, body: answer.Body, bodies: h.backend.takeCalls()}
+	call := servedCall{status: answer.Status, header: answer.Header, body: answer.Body, bodies: h.backend.takeCalls()}
 	for _, upstreamBody := range call.bodies {
 		model, _ := upstreamBody["model"].(string)
 		call.called = append(call.called, model)

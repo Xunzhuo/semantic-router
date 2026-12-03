@@ -124,6 +124,10 @@ type RequestContext struct {
 	RequestCostPriced            bool
 	// RequestCostSource is where RequestCost came from: billed or priced.
 	RequestCostSource string
+	// reasoningTokens are the output tokens the response's usage says went
+	// to reasoning, which x-vsr-reasoning-tokens reports on a buffered
+	// response.
+	reasoningTokens int
 	// spend is the request's place in the spend budgets; nil without any.
 	spend *requestSpend
 	// Streaming detection
@@ -343,6 +347,10 @@ type RequestContext struct {
 	// retentionMoves are where the retention.move decisions the request can
 	// take route it, by decision name.
 	retentionMoves map[string]retentionMove
+	// ladderMove is what the request did along its decision's ladder (a
+	// headers.LadderMove* value); empty for a request no ladder move or hold
+	// routed.
+	ladderMove string
 	// protectionKeyApart marks a request protection holds under a key of its
 	// own in the session: a subagent's or a side request's.
 	protectionKeyApart bool
