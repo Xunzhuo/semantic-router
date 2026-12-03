@@ -100,7 +100,9 @@ takes up the ladder fails over on a server error, or an error reply with an
 empty body, even when the decision's `fallback.retryable_status_codes` does not
 list the status: an escalation that fails would otherwise hand the stronger
 model's error to the client. A refusal of the caller's credential (401, 403)
-or rate (429) still follows the policy.
+or rate (429) still follows the policy. A kept or moved request that fails
+over holds the model that answered for the rest of its instruction, and the
+next instruction starts again from the step its decision routes to.
 
 ```yaml
       - name: escalate
