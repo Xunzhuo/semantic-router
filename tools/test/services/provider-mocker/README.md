@@ -93,7 +93,10 @@ A streamed Chat request for the model `mock-stall-after-role` gets one chunk wit
 assistant's role and empty content, then nothing for 60 seconds, as a stalled model
 server sends. Messages also recognizes `__mock_protocol_matrix__`
 and `__mock_gateway_fields__`, which adds fields no Messages schema declares: a
-`usage.total_cost` in exponent form and a top-level `gateway_trace_id`.
+`usage.total_cost` in exponent form and a top-level `gateway_trace_id`. With
+`__mock_signed_thinking__`, Messages answers with a thinking block the requested
+model signs, and answers a request whose history holds a thinking block another
+model signed with an empty 500, as Claude-Fable-5-2 does at a gateway.
 
 ## System One
 
