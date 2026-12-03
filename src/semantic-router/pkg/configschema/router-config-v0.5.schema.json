@@ -2439,6 +2439,14 @@
         },
         "prefer_prefix_retention": {
           "type": "boolean"
+        },
+        "move": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "keep"
+          ]
         }
       },
       "additionalProperties": false,
@@ -4623,6 +4631,10 @@
         },
         "weight": {
           "type": "number"
+        },
+        "rung": {
+          "type": "integer",
+          "minimum": 0
         },
         "use_reasoning": {
           "type": "boolean"
