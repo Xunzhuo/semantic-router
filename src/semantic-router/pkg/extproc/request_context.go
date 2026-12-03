@@ -351,6 +351,11 @@ type RequestContext struct {
 	// headers.LadderMove* value); empty for a request no ladder move or hold
 	// routed.
 	ladderMove string
+	// refusedBeforeRouting marks a request refused for a reason that does not
+	// depend on its route, such as outgrowing the context window of every
+	// model it can reach: its reply opens no routed replay record, whether or
+	// not its decision finished first.
+	refusedBeforeRouting bool
 	// protectionKeyApart marks a request protection holds under a key of its
 	// own in the session: a subagent's or a side request's.
 	protectionKeyApart bool
