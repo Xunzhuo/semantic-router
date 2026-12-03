@@ -129,6 +129,45 @@ func TestASecondFailoverKeepsTheInstructionsHeldModel(t *testing.T) {
 	require.Equal(t, []string{"flaky-model"}, send(history).called)
 }
 
+// A kept request whose model fails moves its instruction to the rung's other
+// model, and the next instruction is kept on the model it was kept on again.
+func TestAKeptRequestsFailoverHoldsOnlyItsInstruction(t *testing.T) {
+	send, history := keptOnTheTopRung(t)
+	history = append(history, agentAssistantText("Done."), agentUserText("KEEPGOING again "+failingTurnMarker("flaky-model")))
+	require.Equal(t, []string{"flaky-model", "astra-model"}, send(history).called)
+	history = append(history, agentToolCall("t1", "Grep"), agentToolResult("t1", "3 matches"))
+	require.Equal(t, []string{"astra-model"}, send(history).called, "the rest of the instruction stays on the model that answered")
+	history = append(history, agentAssistantText("Done."), agentUserText("KEEPGOING with the tests"))
+	require.Equal(t, []string{"flaky-model"}, send(history).called, "the next instruction is kept on the model the last one was kept on")
+}
+
+// A kept request whose model fails moves its instruction to the other model
+// of the rung, and the next instruction is kept on the model the keep chose.
+func TestAKeptRequestsFailoverLastsItsInstruction(t *testing.T) {
+	resetHeldFailoversForTesting()
+	t.Cleanup(resetHeldFailoversForTesting)
+	h := newServedModelHarness(t, withHeldLadder)
+	session := routing.HeaderField{Name: "x-claude-code-session-id", Value: "kept-failover"}
+	send := func(messages []map[string]any) servedCall {
+		body, err := json.Marshal(map[string]any{"model": "vllm-sr/auto", "max_tokens": 50, "messages": messages})
+		require.NoError(t, err)
+		return h.send(t, "/v1/messages", string(body), session)
+	}
+	history := []map[string]any{agentUserText("TOPTASK plan the migration")}
+	require.Equal(t, []string{"flaky-model"}, send(history).called)
+
+	history = append(history, agentAssistantText("Here is the plan."), agentUserText("KEEPGOING continue "+failingTurnMarker("flaky-model")))
+	kept := send(history)
+	require.Equal(t, []string{"flaky-model", "astra-model"}, kept.called)
+	require.Equal(t, "keepladder", kept.record.Decision)
+
+	history = append(history, agentToolCall("t1", "Read"), agentToolResult("t1", "package cache"))
+	require.Equal(t, []string{"astra-model"}, send(history).called, "the instruction stays on the model that answered")
+
+	history = append(history, agentAssistantText("Done."), agentUserText("KEEPGOING with the tests"))
+	require.Equal(t, []string{"flaky-model"}, send(history).called, "the next instruction starts from the model the keep chose")
+}
+
 // keptOnTheTopRung starts a Claude Code session whose instruction is kept on
 // the ladder's top model and returns its sender and history.
 func keptOnTheTopRung(t *testing.T) (func([]map[string]any) servedCall, []map[string]any) {
