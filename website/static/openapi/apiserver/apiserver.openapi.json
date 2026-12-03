@@ -19936,6 +19936,9 @@
                               "caller_login": {
                                 "type": "boolean"
                               },
+                              "cost_source": {
+                                "type": "string"
+                              },
                               "partial_usage": {
                                 "type": "boolean"
                               },
@@ -27943,6 +27946,9 @@
                         },
                         "caller_login": {
                           "type": "boolean"
+                        },
+                        "cost_source": {
+                          "type": "string"
                         },
                         "partial_usage": {
                           "type": "boolean"
