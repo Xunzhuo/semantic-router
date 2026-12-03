@@ -47,6 +47,7 @@ type Config struct {
 	// through a local forward, with its token, instead of to their endpoints.
 	DecisionForwardURL         string
 	DecisionForwardTokenFile   string
+	DecisionForwardTokenEnv    string
 	DecisionForwardTokenHeader string
 
 	// ReadonlyMode is the explicit, process-wide hard deny. The writable flags
@@ -188,6 +189,7 @@ type parsedFlags struct {
 	routingURL             *string
 	decisionForwardURL     *string
 	decisionForwardToken   *string
+	decisionForwardEnv     *string
 	decisionForwardHeader  *string
 	readonlyMode           *bool
 	runtimeConfigWritable  *bool
@@ -220,6 +222,7 @@ func applyCoreConfig(cfg *Config, flags parsedFlags) {
 	cfg.RoutingURL = strings.TrimSpace(*flags.routingURL)
 	cfg.DecisionForwardURL = strings.TrimSpace(*flags.decisionForwardURL)
 	cfg.DecisionForwardTokenFile = strings.TrimSpace(*flags.decisionForwardToken)
+	cfg.DecisionForwardTokenEnv = strings.TrimSpace(*flags.decisionForwardEnv)
 	cfg.DecisionForwardTokenHeader = strings.TrimSpace(*flags.decisionForwardHeader)
 	cfg.ReadonlyMode = *flags.readonlyMode
 	cfg.RuntimeConfigWritable = *flags.runtimeConfigWritable
@@ -318,6 +321,9 @@ func bindCoreFlags() parsedFlags {
 		),
 		decisionForwardToken: flag.String(
 			"decision-forward-token-file", env("DASHBOARD_DECISION_FORWARD_TOKEN_FILE", ""), "file holding the decision forward's token",
+		),
+		decisionForwardEnv: flag.String(
+			"decision-forward-token-env", env("DASHBOARD_DECISION_FORWARD_TOKEN_ENV", ""), "environment variable holding the decision forward's token",
 		),
 		decisionForwardHeader: flag.String(
 			"decision-forward-token-header", env("DASHBOARD_DECISION_FORWARD_TOKEN_HEADER", "X-VSR-Forward-Token"), "header carrying the decision forward's token",
