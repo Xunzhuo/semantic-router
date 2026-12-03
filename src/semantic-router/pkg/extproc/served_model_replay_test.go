@@ -360,9 +360,13 @@ func (h *servedModelHarness) send(t *testing.T, path, body string, header ...rou
 	plan, err := h.engine.Plan(ctx, &routing.Request{Header: request, Body: []byte(body)})
 	require.NoError(t, err)
 	answer := plan.Immediate
+	var result *upstream.Result
 	if answer == nil {
-		result, err := h.set.Execute(ctx, plan.Call, looperListener)
+		result, err = h.set.Execute(ctx, plan.Call, looperListener)
 		require.NoError(t, err)
+		answer = result.Immediate
+	}
+	if answer == nil {
 		require.NotNil(t, result.Response)
 		answer, err = h.engine.Respond(ctx, plan, &routing.UpstreamResponse{
 			Status: result.Response.StatusCode, Header: routingHeaderOf(result.Response.Header), Body: result.Response.Body,
