@@ -45,6 +45,22 @@ func checkRouterManagementHealth(ctx context.Context, url string, credentialProv
 
 // checkEnvoyHealth checks if Envoy is running and healthy.
 // Returns: (isRunning, isHealthy, message)
+// routingURLReachable reports whether the routing URL answers HTTP at all
+// below 500: reaching it, not authenticating to it, is what routing access
+// checks.
+func routingURLReachable(ctx context.Context, url string) bool {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(url, "/")+"/v1/models", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(request)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode < http.StatusInternalServerError
+}
+
 func checkEnvoyHealth(ctx context.Context, url string) (bool, bool, string) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

@@ -13,7 +13,7 @@ func detectSystemStatus(ctx context.Context, routerAPIURL, envoyURL, configDir s
 		return collectInContainerStatus(ctx, runtimePath, stack, routerAPIURL, envoyURL, credentialProvider...)
 	}
 
-	return collectHostStatus(ctx, runtimePath, routerAPIURL, envoyURL, credentialProvider...)
+	return collectHostStatus(ctx, runtimePath, routerAPIURL, envoyURL, stack.RoutingURL, credentialProvider...)
 }
 
 func baseSystemStatus() SystemStatus {
