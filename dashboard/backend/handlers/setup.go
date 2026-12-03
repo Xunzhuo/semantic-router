@@ -137,11 +137,14 @@ func SetupStateHandler(configPath string, setupResolver *setupmode.Resolver) htt
 	}
 }
 
-// setupConfigFacts are what the setup state reads from the config file.
+// setupConfigFacts are what the setup state and Status read from the config
+// file: its counts and its first listener.
 type setupConfigFacts struct {
-	ListenerPort int
-	Models       int
-	Decisions    int
+	ListenerPort    int
+	ListenerAddress string
+	ListenerTLS     bool
+	Models          int
+	Decisions       int
 }
 
 // setupConfigFactsOf reads the setup state's facts from the config file,
@@ -158,7 +161,11 @@ func setupConfigFactsOf(configPath string) (setupConfigFacts, error) {
 			return nil, decodeErr
 		}
 		summary := summarizeSetupConfig(&configFile.CanonicalConfig)
-		return json.Marshal(setupConfigFacts{ListenerPort: firstListenerPort(&configFile), Models: summary.Models, Decisions: summary.Decisions})
+		facts := setupConfigFacts{ListenerPort: firstListenerPort(&configFile), Models: summary.Models, Decisions: summary.Decisions}
+		if listeners := configFile.Listeners; len(listeners) > 0 {
+			facts.ListenerAddress, facts.ListenerTLS = listeners[0].Address, listeners[0].TLS != nil
+		}
+		return json.Marshal(facts)
 	})
 	if err != nil {
 		return setupConfigFacts{}, err
