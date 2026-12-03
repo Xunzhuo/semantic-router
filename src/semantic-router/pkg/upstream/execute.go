@@ -156,5 +156,6 @@ func RequestFromCall(call *routing.Call, listener string) *Request {
 		RouteKey:    call.Route,
 		Listener:    listener,
 		Reliability: call.Reliability,
+		Started:     call.Started,
 	}
 }

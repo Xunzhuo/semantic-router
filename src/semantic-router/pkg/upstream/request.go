@@ -39,6 +39,10 @@ type Request struct {
 	// Policy, when set, overrides the cluster's policy for this call, above
 	// Reliability.
 	Policy *Policy
+	// Started, when set, reports whether the first bytes of a successful
+	// event stream carry the start of the answer; the first-byte timeout runs
+	// until they do. Without it the first byte counts.
+	Started func(head []byte) bool
 }
 
 // keptFromProviders never reach a model backend (headers.KeptFromProviders):

@@ -62,6 +62,12 @@ type Call struct {
 	// this call, lowest first: the decision's, then a request-graph step's.
 	// Each merges over the ones before it; none keeps the provider model's.
 	Reliability []*Reliability
+	// Started, when set, reports whether the first bytes of a streamed
+	// response carry the start of the answer. The call's first-byte timeout
+	// runs until they do, so a stream that opens with chunks that carry
+	// nothing yet, such as a role, and then stalls can still be retried or
+	// fall back. Without it the first byte counts.
+	Started func(head []byte) bool
 }
 
 // Budget bounds the work for one request.
@@ -199,6 +205,9 @@ func (e *engine) Plan(ctx context.Context, req *Request) (*Plan, error) {
 			if override := reliabilitySession.Reliability(); override != nil {
 				plan.Call.Reliability = []*Reliability{override}
 			}
+		}
+		if startSession, ok := session.(ResponseStartSession); ok {
+			plan.Call.Started = startSession.ResponseStarted()
 		}
 	}
 	return plan, nil

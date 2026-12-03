@@ -168,6 +168,7 @@ func (f *sessionFallback) prepare(
 	if override := f.candidateReliability(orch, call.Route); override != nil {
 		call.Reliability = []*routing.Reliability{override}
 	}
+	call.Started = s.candidateStarted(candidate)
 	f.current, f.sent = candidate, time.Now()
 	return routing.FallbackStep{Call: call}, prepared, nil
 }
