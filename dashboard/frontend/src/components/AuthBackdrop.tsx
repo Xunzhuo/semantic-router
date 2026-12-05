@@ -133,3 +133,27 @@ export default function AuthBackdrop({ children }: { children: ReactNode }) {
     </div>
   )
 }
+
+/** The line under an auth form that switches to its pair, e.g. "New here? Create an account". */
+export function AuthSwitch({
+  prompt,
+  action,
+  onClick,
+}: {
+  prompt: string
+  action: string
+  onClick: () => void
+}) {
+  return (
+    <p className="mt-6 text-center text-[13px] text-muted-foreground">
+      {prompt}{' '}
+      <button
+        type="button"
+        onClick={onClick}
+        className="rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-[3px] focus-visible:ring-ring/40"
+      >
+        {action}
+      </button>
+    </p>
+  )
+}

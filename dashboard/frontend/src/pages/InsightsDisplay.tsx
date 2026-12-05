@@ -346,9 +346,8 @@ const UNAVAILABLE_COPY: Record<
     tone: 'slate',
   },
   forbidden: {
-    title: 'Your role cannot read Router Replay',
-    description:
-      'Viewing recorded requests needs the replay.read permission. Ask an admin for access.',
+    title: 'Ask an administrator for access',
+    description: 'Recorded requests are not available to your account.',
     tone: 'slate',
   },
 }

@@ -46,6 +46,8 @@ import {
 import { useTopologyData } from './hooks/useTopologyData'
 import { lastExistingRecipe, readRecentRecipes, rememberRecipe } from '../../utils/recentRecipes'
 import { useTestQuery } from './hooks/useTestQuery'
+import { useAuth } from '../../contexts/AuthContext'
+import { canRunInference } from '../../utils/accessControl'
 import { previewRecipeName } from './previewRequest'
 import {
   buildTopology,
@@ -110,6 +112,8 @@ function CanvasSkeleton() {
 }
 
 function TopologyCanvas() {
+  const { user } = useAuth()
+  const canTest = canRunInference(user)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { setViewport } = useReactFlow()
@@ -614,15 +618,29 @@ function TopologyCanvas() {
                   </Button>
                 </Tooltip>
               ) : null}
-              <Button
-                size="sm"
-                type="submit"
-                loading={isLoading}
-                disabled={!hasInput || Boolean(disabledReason)}
-              >
-                {isLoading ? null : <Play />}
-                Run
-              </Button>
+              {canTest ? (
+                <Button
+                  size="sm"
+                  type="submit"
+                  loading={isLoading}
+                  disabled={!hasInput || Boolean(disabledReason)}
+                >
+                  {isLoading ? null : <Play />}
+                  Run
+                </Button>
+              ) : (
+                <Tooltip content="View only">
+                  <span
+                    tabIndex={0}
+                    className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  >
+                    <Button size="sm" type="button" disabled aria-label="Run (view only)">
+                      <Play />
+                      Run
+                    </Button>
+                  </span>
+                </Tooltip>
+              )}
             </form>
           </div>
         ) : null}
