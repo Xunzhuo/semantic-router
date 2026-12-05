@@ -25,6 +25,8 @@ import { PAGE_SIZES } from './insightsListData'
 import type { InsightsUnavailableReason } from './insightsPageApi'
 import { getInsightsLifecyclePresentation } from './insightsPageSupport'
 import type { InsightsRecord } from './insightsPageTypes'
+import { useAuthUser } from '../contexts/AuthContext'
+import { isViewOnly } from '../utils/accessControl'
 
 export function RelativeTime({
   iso,
@@ -363,7 +365,11 @@ export function InsightsUnavailable({
   onRetry?: () => void
 }) {
   const navigate = useNavigate()
-  const copy = UNAVAILABLE_COPY[reason]
+  const viewOnly = isViewOnly(useAuthUser())
+  const quietEmpty = viewOnly && reason === 'replay_off'
+  const copy = quietEmpty
+    ? { title: `No ${noun} yet`, description: '', tone: 'blue' as Tone }
+    : UNAVAILABLE_COPY[reason]
   const Icon =
     reason === 'router_unreachable' ? ServerOff : reason === 'forbidden' ? Lock : ListTree
   return (
@@ -371,10 +377,10 @@ export function InsightsUnavailable({
       icon={Icon}
       tone={copy.tone}
       title={copy.title}
-      description={copy.description.replace('recorded requests', `recorded ${noun}`)}
+      description={copy.description ? copy.description.replace('recorded requests', `recorded ${noun}`) : undefined}
       actions={
         <>
-          {reason === 'replay_off' ? (
+          {reason === 'replay_off' && !viewOnly ? (
             <Button size="sm" onClick={() => navigate('/routing/recipes')}>
               Open recipes
             </Button>

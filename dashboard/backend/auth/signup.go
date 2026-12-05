@@ -354,11 +354,11 @@ func (s *Service) Signup(ctx context.Context, request SignupRequest, addr netip.
 	if !emailDomainAllowed(email, config.Domains) {
 		return "", nil, ErrSignupDomain
 	}
-	if err := ValidateSignupPassword(email, request.Password); err != nil {
+	if err = ValidateSignupPassword(email, request.Password); err != nil {
 		return "", nil, err
 	}
 	now := s.signup.now()
-	if err := s.store.CheckSignupLimits(ctx, network, now, config); err != nil {
+	if err = s.store.CheckSignupLimits(ctx, network, now, config); err != nil {
 		return "", nil, err
 	}
 	hash, err := s.HashPassword(request.Password)

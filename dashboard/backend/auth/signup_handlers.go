@@ -113,7 +113,7 @@ type signupSettingsResponse struct {
 func adminSignupSettingsHandler(svc *Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ac, ok := AuthFromContext(r)
-		if !ok || !(ac.Perms[PermUsersView] || ac.Perms[PermUsersManage]) {
+		if !ok || (!ac.Perms[PermUsersView] && !ac.Perms[PermUsersManage]) {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}
@@ -155,7 +155,7 @@ func adminSignupSettingsHandler(svc *Service) http.HandlerFunc {
 func adminSignupsHandler(svc *Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ac, ok := AuthFromContext(r)
-		if !ok || !(ac.Perms[PermUsersView] || ac.Perms[PermUsersManage]) {
+		if !ok || (!ac.Perms[PermUsersView] && !ac.Perms[PermUsersManage]) {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}

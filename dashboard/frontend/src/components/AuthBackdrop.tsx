@@ -106,7 +106,7 @@ export default function AuthBackdrop({ children }: { children: ReactNode }) {
           <ThemeToggle />
         </div>
       </header>
-      <main className="relative z-10 flex flex-1 items-center justify-center px-4 py-8">
+      <main className="relative z-10 flex flex-1 items-start justify-center px-4 pb-8 pt-[clamp(1.5rem,14vh,9rem)]">
         {children}
       </main>
       <footer className="relative z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 pb-6 text-xs text-subtle-foreground">

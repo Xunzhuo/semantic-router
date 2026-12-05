@@ -67,6 +67,7 @@ func fetchChallenge(t *testing.T, svc *Service, peer string, headers ...string) 
 }
 
 func signupBody(email, password string, challenge SignupChallenge, nonce string) string {
+	//nolint:gosec // G117: a test fixture's password, not a credential.
 	body, _ := json.Marshal(SignupRequest{Email: email, Name: "New Person", Password: password, Challenge: challenge.Challenge, Nonce: nonce})
 	return string(body)
 }
