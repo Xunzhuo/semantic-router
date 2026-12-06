@@ -395,7 +395,7 @@ func LoadConfig() (*Config, error) {
 	if err := resolveConfigPaths(cfg); err != nil {
 		return nil, err
 	}
-	if cfg.Signup, err = loadSignupConfig(); err != nil {
+	if err := applySignupConfig(cfg); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(cfg.StatusDBPath) == "" {
