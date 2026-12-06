@@ -47,7 +47,7 @@ import { useTopologyData } from './hooks/useTopologyData'
 import { lastExistingRecipe, readRecentRecipes, rememberRecipe } from '../../utils/recentRecipes'
 import { useTestQuery } from './hooks/useTestQuery'
 import { useAuth } from '../../contexts/AuthContext'
-import { canRunInference } from '../../utils/accessControl'
+import { canPreviewRouting } from '../../utils/accessControl'
 import { previewRecipeName } from './previewRequest'
 import {
   buildTopology,
@@ -113,7 +113,7 @@ function CanvasSkeleton() {
 
 function TopologyCanvas() {
   const { user } = useAuth()
-  const canTest = canRunInference(user)
+  const canTest = canPreviewRouting(user)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { setViewport } = useReactFlow()
