@@ -103,12 +103,19 @@ paths:
         message lists every failed question. System One answers carry no per-question error, and the official
         SDKs validate each answer by its type. Bodies, compression and headers are read as /v1/decisions reads
         them.
+
+        A request whose `schema` names a model's own decision schema (`sky1-decision-v0.x`: Sky1DecisionRequest) is
+        read by that schema's reader, whatever the process's System One schema, and answered by a model of the
+        `sky1` family trained on it (Sky1DecisionResponse): a step of a computer-use agent, every named question
+        answered in one prefill pass, codes for choice, noul and score questions and a point for point questions.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DecisionRequest'
+              oneOf:
+                - $ref: '#/components/schemas/DecisionRequest'
+                - $ref: '#/components/schemas/Sky1DecisionRequest'
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/DecisionMultipart'
@@ -120,7 +127,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DecisionResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/DecisionResponse'
+                  - $ref: '#/components/schemas/Sky1DecisionResponse'
         '400': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '413': {$ref: '#/components/responses/Error'}
@@ -913,6 +922,160 @@ components:
           additionalProperties:
             type: number
             format: double
+    Sky1DecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [schema, media, state, questions]
+      description: |
+        A step of a computer-use agent for a Sky-1 decision model, in its schema's wire format: the screenshot, the
+        agent's state and the questions by name. The model's own schema file gives each question its type,
+        instructions and options, and the runtime renders the prompt from it, exactly as training rendered it.
+        A model whose package was trained on another schema answers 400 invalid_request.
+      properties:
+        schema:
+          type: string
+          pattern: '^sky1-decision-v0\.[0-9]+$'
+          description: The decision schema the request is written in, as the model's package names it.
+        model:
+          type: string
+        media:
+          $ref: '#/components/schemas/Sky1Media'
+        state:
+          $ref: '#/components/schemas/Sky1State'
+        questions:
+          type: array
+          minItems: 1
+          description: The questions in read order, each named once.
+          items:
+            $ref: '#/components/schemas/Sky1Question'
+        options:
+          $ref: '#/components/schemas/RequestOptions'
+    Sky1Media:
+      type: object
+      additionalProperties: false
+      required: [screenshot]
+      properties:
+        screenshot:
+          type: string
+          description: A JPEG, PNG or WebP image of the screen, base64 or a data URL; resized as training resized it.
+        crop:
+          type: string
+          description: A crop for the zoom pass; not read yet (400 invalid_request).
+        audio:
+          type: string
+          description: 16 kHz PCM; not read yet (400 invalid_request), send what was heard as `state.heard`.
+    Sky1State:
+      type: object
+      required: [os, task]
+      description: The schema's text fields; the runtime renders them in the schema's order.
+      properties:
+        os:
+          type: string
+          enum: [windows, macos, linux]
+        task:
+          type: string
+        subgoal:
+          type: string
+        recent_actions:
+          type: array
+          description: Up to 8, oldest first, in the schema's action notation.
+          items:
+            type: string
+        elements:
+          type: array
+          description: 'Accessibility element lines: [id] role "name" (x, y, w, h) on the 0-1000 grid.'
+          items:
+            type: string
+        apps:
+          type: array
+          items:
+            type: string
+        heard:
+          type: string
+        question_open:
+          type: string
+    Sky1Question:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+        options:
+          type: array
+          minItems: 2
+          maxItems: 255
+          description: Only for questions whose options the request supplies (target ids, apps).
+          items:
+            type: string
+    Sky1DecisionResponse:
+      type: object
+      required: [model, answers, usage]
+      properties:
+        model:
+          type: string
+        answers:
+          type: object
+          description: Every question's answer by name, in request order.
+          additionalProperties:
+            $ref: '#/components/schemas/Sky1Answer'
+        ms:
+          type: number
+          format: double
+          description: The server's time for the request.
+        usage:
+          $ref: '#/components/schemas/Usage'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+    Sky1Answer:
+      type: object
+      description: |
+        A choice, noul or score question's code (`code`, `key`, `p`, `top`), or a point question's point (`x`,
+        `y` in screenshot pixels, `grid_x`, `grid_y` on the 0-1000 grid, `confidence`: the best patch's
+        probability); a question that could not be answered carries `error` instead.
+      properties:
+        code:
+          type: string
+        key:
+          type: string
+        p:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        top:
+          type: array
+          description: The most likely options as [key, probability] pairs.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: {}
+        x:
+          type: number
+          format: double
+        y:
+          type: number
+          format: double
+        grid_x:
+          type: number
+          format: double
+        grid_y:
+          type: number
+          format: double
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        type:
+          type: string
+        error:
+          type: string
+        reason:
+          type: string
+        message:
+          type: string
     Usage:
       type: object
       required: [input_tokens, output_tokens]

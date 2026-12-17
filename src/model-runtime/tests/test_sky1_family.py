@@ -288,3 +288,13 @@ def test_malformed_requests_are_refused(sky1_client, png_url, change, status, me
         body["media"]["screenshot"] = png_url(64, 64, 3)
     response = client.post("/v1/systemone", json=body)
     assert response.status_code == status and message in response.text, response.text
+
+
+def test_sky1_requests_and_answers_match_the_contract(sky1_client, png_url):
+    from tests.test_api_contract import check
+
+    _, client = sky1_client
+    request = _step(png_url(400, 300, 1))
+    check("Sky1DecisionRequest", request)
+    body = client.post("/v1/systemone", json=request).json()
+    check("Sky1DecisionResponse", body)

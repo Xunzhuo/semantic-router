@@ -267,6 +267,13 @@ const (
 	SetAnswerInputCoverageComplete SetAnswerInputCoverage = "complete"
 )
 
+// Defines values for Sky1StateOs.
+const (
+	Linux   Sky1StateOs = "linux"
+	Macos   Sky1StateOs = "macos"
+	Windows Sky1StateOs = "windows"
+)
+
 // Answer One answer. Choice: choice, probabilities, confidence. Noul: noul (P(true)). Score: score (the expected
 // level), probabilities, confidence, legend. Box: box, confidence (null when the model gives none) and,
 // on a video, time. Track: track. Choice and Score confidence are System One's published statistics:
@@ -1460,6 +1467,97 @@ type SetAnswer struct {
 // SetAnswerInputCoverage Explicit proof that a require_full_input question read every supplied state part completely; omitted for permissive questions and errors.
 type SetAnswerInputCoverage string
 
+// Sky1Answer A choice, noul or score question's code (`code`, `key`, `p`, `top`), or a point question's point (`x`,
+// `y` in screenshot pixels, `grid_x`, `grid_y` on the 0-1000 grid, `confidence`: the best patch's
+// probability); a question that could not be answered carries `error` instead.
+type Sky1Answer struct {
+	Code       *string  `json:"code,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+	Error      *string  `json:"error,omitempty"`
+	GridX      *float64 `json:"grid_x,omitempty"`
+	GridY      *float64 `json:"grid_y,omitempty"`
+	Key        *string  `json:"key,omitempty"`
+	Message    *string  `json:"message,omitempty"`
+	P          *float64 `json:"p,omitempty"`
+	Reason     *string  `json:"reason,omitempty"`
+
+	// Top The most likely options as [key, probability] pairs.
+	Top  *[][]interface{} `json:"top,omitempty"`
+	Type *string          `json:"type,omitempty"`
+	X    *float64         `json:"x,omitempty"`
+	Y    *float64         `json:"y,omitempty"`
+}
+
+// Sky1DecisionRequest A step of a computer-use agent for a Sky-1 decision model, in its schema's wire format: the screenshot, the
+// agent's state and the questions by name. The model's own schema file gives each question its type,
+// instructions and options, and the runtime renders the prompt from it, exactly as training rendered it.
+// A model whose package was trained on another schema answers 400 invalid_request.
+type Sky1DecisionRequest struct {
+	Media   Sky1Media       `json:"media"`
+	Model   *string         `json:"model,omitempty"`
+	Options *RequestOptions `json:"options,omitempty"`
+
+	// Questions The questions in read order, each named once.
+	Questions []Sky1Question `json:"questions"`
+
+	// Schema The decision schema the request is written in, as the model's package names it.
+	Schema string `json:"schema"`
+
+	// State The schema's text fields; the runtime renders them in the schema's order.
+	State Sky1State `json:"state"`
+}
+
+// Sky1DecisionResponse defines model for Sky1DecisionResponse.
+type Sky1DecisionResponse struct {
+	// Answers Every question's answer by name, in request order.
+	Answers map[string]Sky1Answer `json:"answers"`
+	Meta    *ResponseMeta         `json:"meta,omitempty"`
+	Model   string                `json:"model"`
+
+	// Ms The server's time for the request.
+	Ms    *float64 `json:"ms,omitempty"`
+	Usage Usage    `json:"usage"`
+}
+
+// Sky1Media defines model for Sky1Media.
+type Sky1Media struct {
+	// Audio 16 kHz PCM; not read yet (400 invalid_request), send what was heard as `state.heard`.
+	Audio *string `json:"audio,omitempty"`
+
+	// Crop A crop for the zoom pass; not read yet (400 invalid_request).
+	Crop *string `json:"crop,omitempty"`
+
+	// Screenshot A JPEG, PNG or WebP image of the screen, base64 or a data URL; resized as training resized it.
+	Screenshot string `json:"screenshot"`
+}
+
+// Sky1Question defines model for Sky1Question.
+type Sky1Question struct {
+	Name string `json:"name"`
+
+	// Options Only for questions whose options the request supplies (target ids, apps).
+	Options *[]string `json:"options,omitempty"`
+}
+
+// Sky1State The schema's text fields; the runtime renders them in the schema's order.
+type Sky1State struct {
+	Apps *[]string `json:"apps,omitempty"`
+
+	// Elements Accessibility element lines: [id] role "name" (x, y, w, h) on the 0-1000 grid.
+	Elements     *[]string   `json:"elements,omitempty"`
+	Heard        *string     `json:"heard,omitempty"`
+	Os           Sky1StateOs `json:"os"`
+	QuestionOpen *string     `json:"question_open,omitempty"`
+
+	// RecentActions Up to 8, oldest first, in the schema's action notation.
+	RecentActions *[]string `json:"recent_actions,omitempty"`
+	Subgoal       *string   `json:"subgoal,omitempty"`
+	Task          string    `json:"task"`
+}
+
+// Sky1StateOs defines model for Sky1State.Os.
+type Sky1StateOs string
+
 // Span A labelled span; offsets are Unicode code points into the text the question read, end exclusive.
 type Span struct {
 	End         int     `json:"end"`
@@ -1540,6 +1638,11 @@ type WindowOptions struct {
 // Error defines model for Error.
 type Error = ErrorResponse
 
+// CreateSystemOneJSONBody defines parameters for CreateSystemOne.
+type CreateSystemOneJSONBody struct {
+	union json.RawMessage
+}
+
 // CreateBundleJSONRequestBody defines body for CreateBundle for application/json ContentType.
 type CreateBundleJSONRequestBody = BundleRequest
 
@@ -1559,7 +1662,7 @@ type CreateEmbeddingsJSONRequestBody = EmbeddingsRequest
 type CreateRerankJSONRequestBody = RerankRequest
 
 // CreateSystemOneJSONRequestBody defines body for CreateSystemOne for application/json ContentType.
-type CreateSystemOneJSONRequestBody = DecisionRequest
+type CreateSystemOneJSONRequestBody CreateSystemOneJSONBody
 
 // CreateSystemOneMultipartRequestBody defines body for CreateSystemOne for multipart/form-data ContentType.
 type CreateSystemOneMultipartRequestBody = DecisionMultipart
@@ -2921,16 +3024,18 @@ func (r CreateRerankResponse) StatusCode() int {
 type CreateSystemOneResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	JSON200      *DecisionResponse
-	JSON400      *Error
-	JSON404      *Error
-	JSON413      *Error
-	JSON415      *Error
-	JSON422      *Error
-	JSON429      *Error
-	JSON500      *Error
-	JSON503      *Error
-	JSON504      *Error
+	JSON200      *struct {
+		union json.RawMessage
+	}
+	JSON400 *Error
+	JSON404 *Error
+	JSON413 *Error
+	JSON415 *Error
+	JSON422 *Error
+	JSON429 *Error
+	JSON500 *Error
+	JSON503 *Error
+	JSON504 *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -3610,7 +3715,9 @@ func ParseCreateSystemOneResponse(rsp *http.Response) (*CreateSystemOneResponse,
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest DecisionResponse
+		var dest struct {
+			union json.RawMessage
+		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
