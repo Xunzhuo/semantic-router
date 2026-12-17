@@ -63,9 +63,9 @@ and generative serving of the same backbone.
    - the picked base, Qwen3.5-9B: 132 ms at training's screenshot budget (966 image tokens, 20 elements)
      (`docs/records/rocm-sky1-qwen3.5-9b-mi325x.md`);
    - Gemma-4-12B: 183 ms at the 560 budget and 242 ms at 1,120 (`docs/records/rocm-sky1-gemma4-12b-mi325x.md`).
-3. [ ] Contract: the `sky1-decision` request and answer forms, the point answer and audio media in
-   `openapi.yaml`, the generated client and contract tests (the reader and the internal `schema` field are in;
-   the contract change is next, before the PR).
+3. [x] Contract: the Sky-1 request and answer forms on `/v1/systemone` in `openapi.yaml`
+   (`Sky1DecisionRequest`, `Sky1DecisionResponse`), the regenerated Go client and a contract test. Audio and
+   the crop are named and refused until a package reads them.
 4. [x] Package: `decision_config.json`, the head files and the schema verified as training writes them (no
    manifest: every loaded file is hashed and the identity derived from the digests); Qwen3.5's own tokenizer
    class; a tiny fixture writer (`vllm_srun/testing/sky1.py`).
@@ -74,8 +74,9 @@ and generative serving of the same backbone.
 6. [x] The loaded model on `/v1/systemone`: the Sky-1 reader (`api/schemas.py`), plan (render), run (one forward,
    readouts), finish (answers). Serving the first stage's step-250 checkpoint since 2026-12-18.
    Open: batching several requests in one forward, the follow-up prefix.
-7. [ ] Golden answers from the first trained package; parity of answers with training's evaluator
-   (outside this repository).
+7. [ ] Golden answers from the first trained package; parity of answers with training's evaluator: 14 of 14
+   answers agree on six requests with identical token counts (`docs/records/sky1-parity-training.md`). Open: the
+   golden requests in the registry once a checkpoint is released.
 8. [x] Latency record of the engine path on MI325X at the step request, batch 1: 100.5 ms p50 against 132 ms in
    Transformers, no Gated DeltaNet fallback (`docs/records/rocm-sky1-native-mi325x.md`). Open: the harness's
    concurrency.
