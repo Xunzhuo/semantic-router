@@ -1,0 +1,83 @@
+{
+ "meta": {
+  "model": "Qwen/Qwen3.5-9B",
+  "device": "AMD Radeon Graphics",
+  "torch": "2.14.0+rocm10.1.0",
+  "transformers": "5.27.0",
+  "attn": "sdpa"
+ },
+ "rows": [
+  {
+   "budget": 1024000,
+   "audio_s": 0.0,
+   "batch": 1,
+   "tokens": 2122,
+   "image_tokens": 966,
+   "markers": 5,
+   "forward_ms_p50": 132.4,
+   "forward_ms_p90": 133.7,
+   "with_readouts_ms_p50": 133.0,
+   "with_readouts_ms_p90": 134.4
+  },
+  {
+   "budget": 1024000,
+   "audio_s": 0.0,
+   "batch": 4,
+   "tokens": 2122,
+   "image_tokens": 966,
+   "markers": 5,
+   "forward_ms_p50": 454.1,
+   "forward_ms_p90": 484.8,
+   "with_readouts_ms_p50": 454.6,
+   "with_readouts_ms_p90": 485.4
+  },
+  {
+   "budget": 784000,
+   "audio_s": 0.0,
+   "batch": 1,
+   "tokens": 1876,
+   "image_tokens": 720,
+   "markers": 5,
+   "forward_ms_p50": 114.1,
+   "forward_ms_p90": 114.8,
+   "with_readouts_ms_p50": 114.7,
+   "with_readouts_ms_p90": 115.3
+  },
+  {
+   "budget": 784000,
+   "audio_s": 0.0,
+   "batch": 4,
+   "tokens": 1876,
+   "image_tokens": 720,
+   "markers": 5,
+   "forward_ms_p50": 385.7,
+   "forward_ms_p90": 386.7,
+   "with_readouts_ms_p50": 386.3,
+   "with_readouts_ms_p90": 387.4
+  },
+  {
+   "budget": 439040,
+   "audio_s": 0.0,
+   "batch": 1,
+   "tokens": 1561,
+   "image_tokens": 405,
+   "markers": 5,
+   "forward_ms_p50": 90.5,
+   "forward_ms_p90": 92.9,
+   "with_readouts_ms_p50": 91.0,
+   "with_readouts_ms_p90": 93.4
+  },
+  {
+   "budget": 439040,
+   "audio_s": 0.0,
+   "batch": 4,
+   "tokens": 1561,
+   "image_tokens": 405,
+   "markers": 5,
+   "forward_ms_p50": 293.9,
+   "forward_ms_p90": 295.3,
+   "with_readouts_ms_p50": 294.7,
+   "with_readouts_ms_p90": 296.4
+  }
+ ]
+}

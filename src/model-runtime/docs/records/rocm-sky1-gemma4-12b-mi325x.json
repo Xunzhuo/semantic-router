@@ -1,0 +1,107 @@
+{
+ "meta": {
+  "model": "google/gemma-4-12B-it",
+  "device": "AMD Radeon Graphics",
+  "torch": "2.14.0+rocm10.1.0",
+  "transformers": "5.27.0",
+  "attn": "sdpa, audio eager"
+ },
+ "rows": [
+  {
+   "budget": 560,
+   "audio_s": 0.0,
+   "batch": 1,
+   "tokens": 2399,
+   "image_tokens": 527,
+   "markers": 5,
+   "forward_ms_p50": 183.0,
+   "forward_ms_p90": 186.1,
+   "with_readouts_ms_p50": 183.5,
+   "with_readouts_ms_p90": 187.0
+  },
+  {
+   "budget": 560,
+   "audio_s": 0.0,
+   "batch": 4,
+   "tokens": 2399,
+   "image_tokens": 527,
+   "markers": 5,
+   "forward_ms_p50": 610.9,
+   "forward_ms_p90": 612.3,
+   "with_readouts_ms_p50": 611.7,
+   "with_readouts_ms_p90": 613.2
+  },
+  {
+   "budget": 560,
+   "audio_s": 5.0,
+   "batch": 1,
+   "tokens": 2526,
+   "image_tokens": 527,
+   "markers": 5,
+   "forward_ms_p50": 210.1,
+   "forward_ms_p90": 211.4,
+   "with_readouts_ms_p50": 210.7,
+   "with_readouts_ms_p90": 212.2
+  },
+  {
+   "budget": 560,
+   "audio_s": 5.0,
+   "batch": 4,
+   "tokens": 2526,
+   "image_tokens": 527,
+   "markers": 5,
+   "forward_ms_p50": 661.1,
+   "forward_ms_p90": 664.2,
+   "with_readouts_ms_p50": 661.9,
+   "with_readouts_ms_p90": 665.1
+  },
+  {
+   "budget": 1120,
+   "audio_s": 0.0,
+   "batch": 1,
+   "tokens": 2972,
+   "image_tokens": 1100,
+   "markers": 5,
+   "forward_ms_p50": 242.3,
+   "forward_ms_p90": 243.5,
+   "with_readouts_ms_p50": 243.1,
+   "with_readouts_ms_p90": 244.5
+  },
+  {
+   "budget": 1120,
+   "audio_s": 0.0,
+   "batch": 4,
+   "tokens": 2972,
+   "image_tokens": 1100,
+   "markers": 5,
+   "forward_ms_p50": 783.7,
+   "forward_ms_p90": 784.7,
+   "with_readouts_ms_p50": 784.4,
+   "with_readouts_ms_p90": 785.3
+  },
+  {
+   "budget": 1120,
+   "audio_s": 5.0,
+   "batch": 1,
+   "tokens": 3099,
+   "image_tokens": 1100,
+   "markers": 5,
+   "forward_ms_p50": 249.9,
+   "forward_ms_p90": 251.1,
+   "with_readouts_ms_p50": 250.8,
+   "with_readouts_ms_p90": 251.9
+  },
+  {
+   "budget": 1120,
+   "audio_s": 5.0,
+   "batch": 4,
+   "tokens": 3099,
+   "image_tokens": 1100,
+   "markers": 5,
+   "forward_ms_p50": 827.2,
+   "forward_ms_p90": 877.8,
+   "with_readouts_ms_p50": 828.1,
+   "with_readouts_ms_p90": 878.7
+  }
+ ]
+}
