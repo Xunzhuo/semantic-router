@@ -227,6 +227,8 @@ REMOVED_OPTIONS = {
 SURFACE_FIELDS = {
     "decisions": {
         "model",
+        # a request in a model's own decision schema (``api/schemas.py``: Sky-1's); its family checks it
+        "schema",
         "state",
         "questions",
         "images",

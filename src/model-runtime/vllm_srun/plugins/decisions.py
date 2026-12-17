@@ -424,6 +424,10 @@ class DecisionModel(LoadedModel[ItemT, ResultT]):
         if surface != SURFACE or SURFACE not in self.info.surfaces:
             raise UnsupportedSurfaceError(surface, self.info.id)
         body = request.body
+        if "schema" in body:
+            raise ValueError(
+                f"model {self.info.id} reads System One requests, not {body['schema']!r} requests"
+            )
         if "state" not in body:
             raise ValueError("state is required")
         questions = body.get("questions")

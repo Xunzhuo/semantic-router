@@ -1,0 +1,51 @@
+"""A Sky-1 request as the model reads it, exactly as training rendered it: the system
+turn, the user turn (the screenshot, then a crop and an audio clip when the request has them, then the state and
+every question with its options under answer codes), the chat template's generation prompt and one answer marker
+per question. A marker's colon is its own token; its position is where the question is read.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+from .schema import POINT, Question
+
+
+def user_text(state: str, questions: Sequence[Question], codes: Sequence[str]) -> str:
+    blocks = []
+    for q in questions:
+        lines = [f"{q.name}: {q.instructions}"]
+        if q.type != POINT:
+            for code, key, desc in zip(codes, q.options, q.descriptions, strict=False):
+                lines.append(f"{code}: {key}" + (f" - {desc}" if desc else ""))
+        blocks.append("\n".join(lines))
+    return (
+        "State:\n"
+        + state
+        + "\n\nQuestions:\n"
+        + "\n\n".join(blocks)
+        + "\n\nAnswer each question on its own line: its name, then its answer."
+    )
+
+
+def markers(questions: Sequence[Question]) -> str:
+    return "\n".join(f"{q.name}:" for q in questions)
+
+
+def messages(
+    system: str,
+    state: str,
+    questions: Sequence[Question],
+    codes: Sequence[str],
+    *,
+    crop: bool,
+    audio: bool,
+) -> list[dict[str, Any]]:
+    content: list[dict[str, Any]] = [{"type": "image"}]
+    if crop:
+        content.append({"type": "image"})
+    if audio:
+        content.append({"type": "audio"})
+    content.append({"type": "text", "text": user_text(state, questions, codes)})
+    return [{"role": "system", "content": system}, {"role": "user", "content": content}]

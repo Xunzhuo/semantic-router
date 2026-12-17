@@ -81,7 +81,9 @@ def read(schema: str, path: str, body: Any, headers: Any) -> Read:
         raise ReadError("TypeSafe-Danger-Zone-Long-Context takes true")
     five = schema == SCHEMA_50
     roles = None if five else _IMPLICIT
-    if path == PATH_BATCH:
+    if path == PATH_SYSTEMONE and is_sky1(body):
+        internal, names = sky1(body), None
+    elif path == PATH_BATCH:
         internal, names = _batch(body, roles, five)
     elif five and path == PATH_SYSTEMONE:
         internal, names = _alone(body, roles), None
@@ -101,6 +103,69 @@ def read(schema: str, path: str, body: Any, headers: Any) -> Read:
             },
         }
     return Read(internal, names)
+
+
+SKY1_PREFIX = "sky1-decision-v0."
+SKY1_FIELDS = frozenset({"schema", "model", "media", "state", "questions", "options"})
+SKY1_MEDIA = frozenset({"screenshot", "crop", "audio"})
+# Base64 starts of the screenshot formats a Sky-1 request may send without a data URL's header.
+_SKY1_IMAGES = {"/9j/": "image/jpeg", "iVBORw0KGgo": "image/png", "UklGR": "image/webp"}
+
+
+def is_sky1(body: Any) -> bool:
+    """A request in a Sky-1 decision schema's wire format (its ``schema`` names ``sky1-decision-v0.x``)."""
+    return isinstance(body, dict) and str(body.get("schema", "")).startswith(
+        SKY1_PREFIX
+    )
+
+
+def sky1(body: dict[str, Any]) -> dict[str, Any]:
+    """A Sky-1 request (the schema's ``api.request``: ``schema``, ``media``, ``state``, ``questions``) in the
+    internal form: the screenshot as the request's one image, the state and the named questions as they are, and
+    the schema's ID for the family to check against its package's."""
+    unknown = sorted(set(body) - SKY1_FIELDS)
+    if unknown:
+        raise ReadError(f"unknown request fields: {unknown}")
+    media = body.get("media")
+    if not isinstance(media, dict) or not isinstance(media.get("screenshot"), str):
+        raise ReadError(
+            "media.screenshot is required: a JPEG, PNG or WebP image, base64 or a data URL"
+        )
+    unknown = sorted(set(media) - SKY1_MEDIA)
+    if unknown:
+        raise ReadError(f"unknown media fields: {unknown}")
+    if media.get("audio") is not None:
+        raise ReadError(
+            "media.audio is not read by this model runtime yet: send what was heard as state.heard"
+        )
+    if media.get("crop") is not None:
+        raise ReadError("media.crop is not read by this model runtime yet")
+    if not isinstance(body.get("state"), dict):
+        raise ReadError("state must be an object")
+    if not isinstance(body.get("questions"), list) or not body["questions"]:
+        raise ReadError("questions must be a non-empty list of {name, options?}")
+    internal: dict[str, Any] = {
+        "schema": body["schema"],
+        "state": body["state"],
+        "questions": body["questions"],
+        "images": [_sky1_image(media["screenshot"])],
+        "roles": None,
+    }
+    for key in ("model", "options"):
+        if key in body:
+            internal[key] = body[key]
+    return internal
+
+
+def _sky1_image(value: str) -> str:
+    if value.startswith("data:"):
+        return value
+    for start, mime in _SKY1_IMAGES.items():
+        if value.startswith(start):
+            return f"data:{mime};base64,{value}"
+    raise ReadError(
+        "media.screenshot must be a JPEG, PNG or WebP image (base64 or a data URL)"
+    )
 
 
 def _check(obj: dict[str, Any], allowed: tuple[str, ...], level: str, at: str) -> None:

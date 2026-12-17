@@ -28,6 +28,7 @@ from ....accel.kernels import (
 )
 from ....scheduler import yielding
 from .branch import (
+    CAUSAL,
     LAYOUTS,
     Branches,
     StaticBranches,
@@ -660,10 +661,19 @@ class Qwen3_5Backbone(nn.Module):
         padded: bool,
         videos: tuple[torch.Tensor, int] | None = None,
     ) -> torch.Tensor:
-        """A noncausal image prompt: image (then video) features in place of their placeholder tokens, rotary
-        ``positions`` (``rope_index``)."""
+        """An image prompt: image (then video) features in place of their placeholder tokens, rotary
+        ``positions`` (``rope_index``). Noncausal on a noncausal backbone (Decision 3.0); a ``causal``
+        backbone (Sky-1) reads an unpadded row causally, and padded rows go through ``forward_rows``."""
         embeds = self.embed(input_ids, (features, image_token_id), videos)
-        full_mask, linear_mask = noncausal_masks(attention_mask, padded)
+        if self.noncausal:
+            full_mask, linear_mask = noncausal_masks(attention_mask, padded)
+        elif self.layout == CAUSAL and not padded:
+            full_mask, linear_mask = None, None
+        else:
+            raise ValueError(
+                f"a padded image prompt under attention mode {self.layout!r} runs as rows "
+                "(ForwardBatch.states)"
+            )
         return self.forward_embeds(embeds, positions, full_mask, linear_mask)
 
     def forward_rows(
