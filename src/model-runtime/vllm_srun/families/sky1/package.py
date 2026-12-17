@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,7 @@ POINT_TENSORS = {
 }
 # Training's screenshot budget when decision_config.json does not name one (train/sft2.py --max-pixels).
 DEFAULT_MAX_PIXELS = 1_024_000
+MAX_PIXELS_ENV = "VLLM_SRUN_SKY1_MAX_PIXELS"
 MIN_INPUT_TOKENS = 16
 COLOUR_CHANNELS = 3
 # Chat templates that render a system turn, a user turn (an image, then text) and the thinking-off generation
@@ -96,6 +98,11 @@ class Sky1Package:
 
     @property
     def max_pixels(self) -> int:
+        """The screenshot budget: the operator's (``VLLM_SRUN_SKY1_MAX_PIXELS``, dynamic resolution: a large
+        screen keeps more of its pixels, at more image tokens), else the one training used."""
+        override = os.environ.get(MAX_PIXELS_ENV, "").strip()
+        if override:
+            return int(override)
         return int(self.decision_config.get("max_pixels") or DEFAULT_MAX_PIXELS)
 
     @property

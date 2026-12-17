@@ -167,7 +167,7 @@ def _step(screenshot, **extra):
 
 
 def test_the_package_is_verified_and_hashed_as_training_wrote_it(
-    sky1_package, tmp_path
+    sky1_package, tmp_path, monkeypatch
 ):
     import shutil
 
@@ -180,6 +180,10 @@ def test_the_package_is_verified_and_hashed_as_training_wrote_it(
         "model.visual.",
     )
     assert details.max_pixels == 262_144 and details.point_dim == 8
+    monkeypatch.setenv(
+        "VLLM_SRUN_SKY1_MAX_PIXELS", "3686400"
+    )  # dynamic resolution, set by the operator
+    assert details.max_pixels == 3_686_400
     assert set(details.parameters) == {"text", "vision", "readout", "point_head"}
     assert "lm_head.weight" not in str(details.parameters)
     assert pkg.is_package(sky1_package)
