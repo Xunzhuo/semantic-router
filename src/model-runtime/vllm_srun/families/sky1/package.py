@@ -40,9 +40,12 @@ POINT_HEAD_V2_CONFIG = "head_v2/config.json"
 READOUTS = (
     "head",
     "head_v2",
-)  # which head answers a point question (decision_config's point_readout)
-# decision_config's "trained" ({"layouts": [...], "readouts": [...]}, MODEL 15:05): what the package can serve; the
-# serving fields "layout" and "point_readout" pick one of them, and "bins" there adds point_x / point_y
+    "text",
+)  # what answers a point question (decision_config's point_readout): a point head, or the LM head writing "x, y"
+# decision_config's "trained" ({"layouts": [...], "point_readouts": [...]}, MODEL #351; "readouts" before it): what
+# the package can serve; the serving fields "layout" and "point_readout" pick one of them, and "bins" there adds
+# point_x / point_y; "point_text" holds the text readout's marker and token budget
+POINT_TEXT = {"marker": "\nxy:", "max_new_tokens": 12}
 MODEL_FILES = (
     "config.json",
     "tokenizer.json",
@@ -130,9 +133,35 @@ class Sky1Package:
 
     def trains(self, readout: str) -> bool:
         """Whether decision_config's "trained" lists this readout (unknown keys there are ignored)."""
+        return readout in trained_readouts(self.decision_config.get("trained"))
+
+    @property
+    def point_text(self) -> dict[str, Any]:
+        """The text readout's marker (after the last answer marker) and token budget (#351's "point_text")."""
         trained = self.decision_config.get("trained")
-        listed = trained.get("readouts") if isinstance(trained, dict) else None
-        return isinstance(listed, list) and readout in listed
+        spec = trained.get("point_text") if isinstance(trained, dict) else None
+        spec = spec if isinstance(spec, dict) else {}
+        return {
+            "marker": str(spec.get("marker", POINT_TEXT["marker"])),
+            "max_new_tokens": int(
+                spec.get("max_new_tokens", POINT_TEXT["max_new_tokens"])
+            ),
+        }
+
+    @property
+    def lm_head_file(self) -> Path:
+        """The weight file that holds lm_head.weight, which the text readout writes its point with."""
+        index = self.root / WEIGHT_INDEX
+        if index.exists():
+            weight_map = read_json(index, mapping=True).get("weight_map")
+            name = (
+                weight_map.get("lm_head.weight")
+                if isinstance(weight_map, dict)
+                else None
+            )
+            if isinstance(name, str) and name:
+                return self.root / name
+        return self.root / "model.safetensors"
 
     @property
     def head_v2_config(self) -> dict[str, Any]:
@@ -206,14 +235,26 @@ def check_decision_config(config: Any) -> dict[str, Any]:
             )
         for field, key, default in (
             ("layout", "layouts", LAYOUTS[0]),
-            ("point_readout", "readouts", READOUTS[0]),
+            ("point_readout", "point_readouts", READOUTS[0]),
         ):
-            listed = trained.get(key)
+            listed = (
+                trained.get(key)
+                if key != "point_readouts"
+                else trained_readouts(trained) or None
+            )
             if isinstance(listed, list) and config.get(field, default) not in listed:
                 raise PackageError(
                     f"{CONFIG} {field} {config.get(field, default)!r} is not among the trained {key}"
                 )
     return config
+
+
+def trained_readouts(trained: Any) -> list[str]:
+    """The point readouts a package was trained for: #351's "point_readouts", or the earlier "readouts"."""
+    if not isinstance(trained, dict):
+        return []
+    listed = trained.get("point_readouts", trained.get("readouts"))
+    return [str(r) for r in listed] if isinstance(listed, list) else []
 
 
 def check_config(config: Any) -> dict[str, Any]:

@@ -650,6 +650,19 @@ class EngineModel(ABC):
         """
         raise NotImplementedError(f"{type(self).__name__} does not generate")
 
+    def generate_images(
+        self,
+        batch: ForwardBatch,
+        *,
+        max_new_tokens: int,
+        eos_token_id: int | None,
+        pad_token_id: int,
+    ) -> list[list[int]]:
+        """Greedy new token ids after unpadded image prompts (``ForwardBatch.images``), like ``generate``."""
+        raise NotImplementedError(
+            f"{type(self).__name__} does not generate after images"
+        )
+
     def encode(self, batch: EncoderBatch) -> EncoderOutput:
         """Run an encoder and return hidden states at the requested exits or graph outputs."""
         raise NotImplementedError(f"{type(self).__name__} has no encoder forward")

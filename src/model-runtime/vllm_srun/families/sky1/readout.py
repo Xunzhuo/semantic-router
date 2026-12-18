@@ -11,6 +11,7 @@ the patch size, with the patch's probability as its confidence.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -141,6 +142,37 @@ def bins_answer(logits: torch.Tensor, n: int, *, top: int = 3) -> dict[str, Any]
         "grid": round((best + 0.5) * GRID / n, 1),
         "p": round(float(p[best]), 6),
         "top": [[i, round(float(p[i]), 6)] for i in order[:top]],
+    }
+
+
+_TEXT_POINT = re.compile(r"^\s*(\d{1,4})\s*,\s*(\d{1,4})")
+
+
+def text_point(text: str) -> tuple[float, float] | None:
+    """The point the text readout wrote (" 530, 742"), on the 0-1000 grid; None when it wrote something else."""
+    found = _TEXT_POINT.match(text)
+    if found is None:
+        return None
+    x, y = int(found.group(1)), int(found.group(2))
+    if x > GRID or y > GRID:
+        return None
+    return float(x), float(y)
+
+
+def text_point_answer(
+    value: tuple[float, float], size: tuple[int, int]
+) -> dict[str, Any]:
+    """A point the LM head wrote: grid_x, grid_y as written, x, y in pixels. Written text has no patch probability:
+    confidence 1.0, so a client does not ask again on a crop, and readout says where it came from."""
+    gx, gy = value
+    w, h = size
+    return {
+        "x": round(gx / GRID * w, 1),
+        "y": round(gy / GRID * h, 1),
+        "grid_x": round(gx, 1),
+        "grid_y": round(gy, 1),
+        "confidence": 1.0,
+        "readout": "text",
     }
 
 

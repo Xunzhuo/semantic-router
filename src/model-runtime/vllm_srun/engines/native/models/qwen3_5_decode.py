@@ -146,8 +146,67 @@ def greedy(
     # The next position is one past the last one, per row. A right-padded row's last
     # position is 0, so its first new token is position 1.
     cursor = positions[:, -1] + 1
+    return _decode(
+        backbone,
+        weight,
+        hidden,
+        past,
+        cursor,
+        attention_mask,
+        max_new_tokens,
+        eos_token_id,
+        pad_token_id,
+    )
+
+
+def greedy_embeds(
+    backbone: Qwen3_5Backbone,
+    weight: torch.Tensor,
+    embeds: torch.Tensor,
+    positions: torch.Tensor,
+    max_new_tokens: int,
+    eos_token_id: int | None,
+    pad_token_id: int,
+) -> list[list[int]]:
+    """Greedy new tokens after unpadded prompts given as embeddings ``[B, L, hidden]`` (image features in place,
+    ``Qwen3_5Backbone.embed``) with their rotary ``positions`` ``[3, B, L]`` (``rope_index``). The new tokens are
+    text: each takes the position one past the prompt's largest, on every axis, as after any image."""
+    if max_new_tokens < 1:
+        return [[] for _ in range(embeds.shape[0])]
+    batch, length = embeds.shape[:2]
+    mask = torch.ones((batch, length), dtype=torch.long, device=embeds.device)
+    rotary = backbone.rotary_emb(embeds, positions)
+    hidden, past = _layers(
+        backbone, embeds, rotary, causal_mask(mask, length), None, None
+    )
+    cursor = positions.amax(dim=(0, 2)) + 1
+    return _decode(
+        backbone,
+        weight,
+        hidden,
+        past,
+        cursor,
+        mask,
+        max_new_tokens,
+        eos_token_id,
+        pad_token_id,
+    )
+
+
+def _decode(
+    backbone: Qwen3_5Backbone,
+    weight: torch.Tensor,
+    hidden: torch.Tensor,
+    past: list[LayerState],
+    cursor: torch.Tensor,
+    attention_mask: torch.Tensor,
+    max_new_tokens: int,
+    eos_token_id: int | None,
+    pad_token_id: int,
+) -> list[list[int]]:
+    """The greedy loop after a prefill: ``hidden``'s last position gives the first token."""
     mask = attention_mask
-    done = [False] * input_ids.shape[0]
+    done = [False] * hidden.shape[0]
     chosen: list[list[int]] = [[] for _ in done]
     for step_index in range(max_new_tokens):
         tokens = torch.argmax(logits_of(hidden, weight), dim=-1)

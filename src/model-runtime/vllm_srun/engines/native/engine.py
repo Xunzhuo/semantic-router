@@ -55,7 +55,7 @@ from .models.gated_lora import Gate, attach_gated
 from .models.lora import attach, fold_scaling
 from .models.packed import Packed, packed_unavailable
 from .models.qwen3_5 import Qwen3_5Backbone, noncausal_masks, rope_index
-from .models.qwen3_5_decode import greedy, pad_batch
+from .models.qwen3_5_decode import greedy, greedy_embeds, pad_batch
 from .models.tree import Tree
 from .reduced import REDUCED_AUTOCAST, linear_bytes, reduced_view, unavailable
 from .weights import (
@@ -118,11 +118,13 @@ def language_model_head(backbone: nn.Module, spec: ModelSpec) -> torch.Tensor | 
         return weight
     if head.weight_file is None:
         raise ValueError(f"{spec.name} grafted LM head names no weight file")
-    from safetensors.torch import load_file
+    from safetensors import safe_open
 
     try:
-        stored = load_file(str(head.weight_file))[head.tensor]
-    except (OSError, KeyError) as exc:
+        # one tensor, not the file: an untied head can sit in a shard of the whole model
+        with safe_open(str(head.weight_file), framework="pt") as stored_file:
+            stored = stored_file.get_tensor(head.tensor)
+    except (OSError, KeyError, RuntimeError) as exc:
         raise ValueError(
             f"{spec.name} grafted LM head {head.weight_file.name} has no {head.tensor}"
         ) from exc
@@ -227,9 +229,9 @@ class NativeEngineModel(EngineModel):
         self.fast: dict[str, Any] = {"lora_folded": folded} if folded else {}
         self.linear = self.kernels.select("linear")
         if self._lays_out_linears:
-            laid: dict[tuple[int, int | None], nn.Module] = (
-                {}
-            )  # one layout per shared weight
+            laid: dict[
+                tuple[int, int | None], nn.Module
+            ] = {}  # one layout per shared weight
             for module in (backbone, *self.branches.values(), *self.towers.values()):
                 lay_out_linears(module, self.linear.fn, laid)
         self._cpu_threads = options.threads or torch.get_num_threads()
@@ -976,6 +978,51 @@ class NativeEngineModel(EngineModel):
                 )
 
         # Decoding is not a forward: the thread resolver does not time it.
+        with self._backbone_lock:
+            return self._untimed(run)
+
+    def generate_images(
+        self,
+        batch: ForwardBatch,
+        *,
+        max_new_tokens: int,
+        eos_token_id: int | None,
+        pad_token_id: int,
+    ) -> list[list[int]]:
+        """Greedy tokens after unpadded image prompts (Sky-1's text point readout): the vision tower's features in
+        place of the placeholders, then the LM head."""
+        weight = self.lm_head
+        backbone = self.backbone
+        if (
+            weight is None
+            or not isinstance(backbone, Qwen3_5Backbone)
+            or batch.images is None
+        ):
+            raise NotImplementedError(
+                f"{self.spec.name} has no Qwen3.5 image generation path"
+            )
+        if any(n != batch.input_ids.shape[1] for n in batch.lengths):
+            raise ValueError("image prompts generate unpadded, one length per batch")
+
+        def run() -> list[list[int]]:
+            with self.gate.on(None), torch.inference_mode(), self.autocast():
+                positions, features = self._media(
+                    batch, batch.input_ids.cpu(), batch.attention_mask.cpu()
+                )
+                images = cast(ImageInputs, batch.images)
+                embeds = backbone.embed(
+                    batch.input_ids.to(self.device), (features, images.token_id)
+                )
+                return greedy_embeds(
+                    backbone,
+                    weight,
+                    embeds,
+                    positions.to(self.device),
+                    max_new_tokens,
+                    eos_token_id,
+                    pad_token_id,
+                )
+
         with self._backbone_lock:
             return self._untimed(run)
 

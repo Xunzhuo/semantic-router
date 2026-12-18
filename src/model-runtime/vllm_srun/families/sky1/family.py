@@ -39,6 +39,7 @@ from ...plugins.base import (
     Expired,
     ForwardBatch,
     ImageInputs,
+    LMHeadSpec,
     LoadedModel,
     ModelFamily,
     ModelInfo,
@@ -62,6 +63,8 @@ from .readout import (
     load_point_head,
     load_point_head_v2,
     point_answer,
+    text_point,
+    text_point_answer,
 )
 from .render import QUESTIONS_SPLIT, markers, user_text
 from .schema import BINS, FORMAT_PREFIX, POINT, Question, Schema, state_text
@@ -145,6 +148,12 @@ class Sky1Family(ModelFamily):
             config={**details.config["text_config"], "attention_mode": "causal"},
             weight_files=weights,
             weight_prefix=details.text_prefix,
+            # the text readout writes its point with the LM head (#351); the other readouts never read it
+            lm_head=LMHeadSpec(
+                tied=False, weight_file=details.lm_head_file, tensor="lm_head.weight"
+            )
+            if details.point_readout == "text"
+            else None,
         )
         return ModelSpec(
             name=package.model_name,
@@ -263,6 +272,17 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         self.readout = readout
         self.head = head
         self.head2 = head2  # stage B's second point head, when the package's point_readout names it (FP32)
+        # the text readout (#351): the point as the LM head writes it after the marker, " x, y" on the 0-1000 grid
+        self.point_text = (
+            details.point_text if details.point_readout == "text" else None
+        )
+        self.xy_ids: list[int] = (
+            tokenizer.encode(self.point_text["marker"], add_special_tokens=False).ids
+            if self.point_text
+            else []
+        )
+        newline = tokenizer.encode("\n", add_special_tokens=False).ids
+        self.newline = newline[0] if len(newline) == 1 else None
         self.settings = settings
         self.image_token = image_token
         self.max_pixels = details.max_pixels
@@ -430,18 +450,49 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         with torch.inference_mode():
             logits = F.linear(marks.to(self.readout.dtype), self.readout).float()
             for index, question in enumerate(item.questions):
-                if question.type == POINT and self.head2 is not None:
-                    probs, best, offset = self.head2.locate(
-                        marks[index].float(), image.float(), item.grid
-                    )
+                if question.type == POINT and self.point_text is not None:
+                    values[question.name] = self._point_text(item, features)
                 elif question.type == POINT:
-                    probs, best, offset = self.head.locate(
-                        marks[index].to(torch.bfloat16), image.to(torch.bfloat16)
-                    )
+                    if self.head2 is not None:
+                        probs, best, offset = self.head2.locate(
+                            marks[index].float(), image.float(), item.grid
+                        )
+                    else:
+                        probs, best, offset = self.head.locate(
+                            marks[index].to(torch.bfloat16), image.to(torch.bfloat16)
+                        )
                     values[question.name] = (probs.cpu(), best, offset.cpu())
                 else:
                     values[question.name] = logits[index].cpu()
         return values
+
+    def _point_text(
+        self, item: Sky1Item, features: torch.Tensor
+    ) -> tuple[float, float] | None:
+        """The point as the LM head writes it after the answer markers and the text readout's marker (#351):
+        " x, y" on the 0-1000 grid within max_new_tokens; None when what it writes is not a point."""
+        assert self.point_text is not None
+        ids = [*item.ids, *self.xy_ids]
+        tokens = self.engine_model.generate_images(
+            ForwardBatch(
+                input_ids=torch.tensor([ids]),
+                attention_mask=torch.ones((1, len(ids)), dtype=torch.long),
+                gather=torch.tensor([[len(ids) - 1]]),
+                query=torch.tensor([len(ids) - 1]),
+                lengths=[len(ids)],
+                images=ImageInputs(
+                    pixel_values=None,
+                    grids=[item.image.grid],
+                    token_id=self.image_token,
+                    tower=VISION_TOWER,
+                    features=features,
+                ),
+            ),
+            max_new_tokens=int(self.point_text["max_new_tokens"]),
+            eos_token_id=self.newline,
+            pad_token_id=self.pad_id,
+        )
+        return text_point(self.tokenizer.decode(tokens[0]))
 
     # ------------------------------------------------------------------ answers
 
@@ -471,6 +522,8 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
                     "type": question.type,
                     "error": INVALID_MODEL_OUTPUT,
                 }
+            elif question.type == POINT and self.point_text is not None:
+                out[question.name] = text_point_answer(value, item.size)
             elif question.type == POINT:
                 probs, best, offset = value
                 out[question.name] = point_answer(

@@ -440,6 +440,10 @@ def test_a_package_can_answer_points_with_the_second_head(
         assert (
             plan.items[0].grid[0] * plan.items[0].grid[1] == plan.items[0].image.tokens
         )
+        values = model.run(plan.items)[0]
+        assert (
+            values is not None and len(values["point"]) == 3
+        )  # the second head's point is answered
     finally:
         model.head2 = None
 
@@ -510,3 +514,137 @@ def test_a_package_trained_with_bins_answers_point_x_and_point_y(
         assert text.endswith("point_x:\npoint_y:")
     finally:
         model.schema = saved
+
+
+def test_the_text_readout_parses_the_point_the_lm_head_writes():
+    # MODEL #351: the text readout writes " {x}, {y}\n" on the 0-1000 grid after the marker
+    from vllm_srun.families.sky1.readout import text_point, text_point_answer
+
+    assert text_point(" 530, 742\n") == (530.0, 742.0)
+    assert text_point("530,742") == (530.0, 742.0)
+    assert text_point(" 1001, 5") is None and text_point(" left") is None
+    assert text_point_answer((500.0, 250.0), (2000, 1000)) == {
+        "x": 1000.0,
+        "y": 250.0,
+        "grid_x": 500.0,
+        "grid_y": 250.0,
+        "confidence": 1.0,
+        "readout": "text",
+    }
+
+
+def test_a_package_trained_for_the_text_readout_names_its_lm_head(
+    sky1_package, tmp_path
+):
+    # MODEL #351: decision_config's "trained" spells out "point_readouts" and "point_text"; the earlier "readouts"
+    # key still reads
+    import shutil
+
+    from vllm_srun.errors import PackageError
+    from vllm_srun.families.sky1 import package as pkg
+
+    copy = tmp_path / "text"
+    shutil.copytree(sky1_package, copy)
+    path = copy / "decision_config.json"
+    config = json.loads(path.read_text())
+    config["point_readout"] = "text"
+    config["trained"] = {
+        "layouts": ["image_first"],
+        "point_readouts": ["head", "head_v2"],
+    }
+    path.write_text(json.dumps(config))
+    with pytest.raises(PackageError, match="point_readout"):
+        pkg.verify(copy)  # not trained for it
+    config["trained"] = {
+        "layouts": ["image_first"],
+        "point_readouts": ["head", "text"],
+        "point_text": {"marker": "\nxy:", "max_new_tokens": 12},
+    }
+    path.write_text(json.dumps(config))
+    details = pkg.verify(copy)
+    assert (
+        details.point_readout == "text"
+        and details.trains("text")
+        and not details.trains("bins")
+    )
+    assert details.point_text == {"marker": "\nxy:", "max_new_tokens": 12}
+    assert details.lm_head_file.exists()
+    config["trained"] = {"readouts": ["head", "text"]}
+    path.write_text(json.dumps(config))
+    assert pkg.verify(copy).trains("text")
+
+
+def test_a_text_readout_point_is_written_after_the_marker_by_the_lm_head(
+    sky1_client, png_url
+):
+    # the prompt is the decision prompt (its answer markers last) and the marker; the LM head writes the point
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    engine = model.engine_model
+    written = model.tokenizer.encode(" 530, 742", add_special_tokens=False).ids
+    calls = []
+
+    def generate_images(batch, *, max_new_tokens, eos_token_id, pad_token_id):
+        calls.append((batch.input_ids[0].tolist(), max_new_tokens, eos_token_id))
+        return [written]
+
+    saved = (model.point_text, model.xy_ids)
+    model.point_text = {"marker": "\nxy:", "max_new_tokens": 12}
+    model.xy_ids = model.tokenizer.encode("\nxy:", add_special_tokens=False).ids
+    engine.generate_images = generate_images
+    try:
+        body = sky1(_step(png_url(400, 300, 1)))
+        plan = model.plan_surface(
+            "decisions", SurfaceRequest("decisions", body, None, False, 0.0)
+        )
+        answers = model.finish_surface(plan, model.run(plan.items))["answers"]
+        assert (answers["point"]["grid_x"], answers["point"]["grid_y"]) == (
+            530.0,
+            742.0,
+        )
+        assert answers["point"]["readout"] == "text"
+        ids, budget, eos = calls[0]
+        assert (
+            ids == [*plan.items[0].ids, *model.xy_ids]
+            and budget == 12
+            and eos == model.newline
+        )
+    finally:
+        model.point_text, model.xy_ids = saved
+        del engine.generate_images
+
+
+def test_greedy_after_embeddings_matches_greedy_after_token_ids(sky1_client):
+    # the text readout's decode (an image prompt as embeddings) against the text generate path, on a text prompt
+    import torch
+
+    from vllm_srun.engines.native.models.qwen3_5_decode import (
+        greedy,
+        greedy_embeds,
+        rotary_positions,
+    )
+
+    runtime, _ = sky1_client
+    backbone = runtime.lookup(None).model.engine_model.backbone
+    table = backbone.embed_tokens.weight
+    torch.manual_seed(0)
+    weight = torch.randn(
+        table.shape[0], table.shape[1], dtype=table.dtype, device=table.device
+    )
+    ids = torch.tensor([[11, 12, 13, 14, 15]], device=table.device)
+    mask = torch.ones_like(ids)
+    with torch.inference_mode():
+        by_ids = greedy(backbone, weight, ids, mask, 6, None, 0)
+        by_embeds = greedy_embeds(
+            backbone,
+            weight,
+            backbone.embed_tokens(ids),
+            rotary_positions(mask),
+            6,
+            None,
+            0,
+        )
+    assert by_ids == by_embeds and len(by_ids[0]) == 6
