@@ -15,6 +15,7 @@ run one per forward; a forward of several requests runs their rows padded under 
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import time
 from dataclasses import dataclass, field
@@ -178,7 +179,11 @@ class Sky1Family(ModelFamily):
         image_token = backend.token_to_id(prompt.IMAGE_TOKEN)
         if image_token != details.config.get("image_token_id"):
             raise PackageError("the tokenizer's image token differs from config.json")
-        settings = img.ProcessorSettings.from_config(details.image_processor)
+        # the shared processor caps at its own 1,638,400 pixels; Sky-1's budget is the package's (or the operator's)
+        settings = dataclasses.replace(
+            img.ProcessorSettings.from_config(details.image_processor),
+            max_pixels=details.max_pixels,
+        )
         parameters = (
             engine_model.parameter_count()
             + readout.numel()

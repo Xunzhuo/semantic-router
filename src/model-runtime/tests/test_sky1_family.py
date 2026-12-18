@@ -302,3 +302,20 @@ def test_sky1_requests_and_answers_match_the_contract(sky1_client, png_url):
     check("Sky1DecisionRequest", request)
     body = client.post("/v1/systemone", json=request).json()
     check("Sky1DecisionResponse", body)
+
+
+def test_the_processor_keeps_the_screenshot_budget_of_the_package(sky1_client, png_url):
+    # the shared processor capped every screenshot at 1,638,400 pixels after the family's own resize, so a 3.7 MP
+    # budget was read at about 1.6 MP; it now keeps the family's budget
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    assert model.settings.max_pixels == model.max_pixels
+    body = sky1(_step(png_url(640, 400, 1)))
+    item = model.plan_surface(
+        "decisions", SurfaceRequest("decisions", body, None, False, 0.0)
+    ).items[0]
+    rows, cols = item.grid
+    assert rows * cols * 4 * 16 * 16 <= model.max_pixels
