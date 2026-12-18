@@ -55,7 +55,7 @@ from ..decision3 import images as img
 from ..decision3 import prompt
 from . import package as pkg
 from .readout import PointHead, code_answer, load_point_head, point_answer
-from .render import markers, user_text
+from .render import QUESTIONS_SPLIT, markers, user_text
 from .schema import FORMAT_PREFIX, POINT, Question, Schema, state_text
 
 __all__ = ["Sky1Family", "Sky1Model"]
@@ -248,6 +248,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         self.settings = settings
         self.image_token = image_token
         self.max_pixels = details.max_pixels
+        self.text_first = details.text_first
         self.limit = info.limits["max_input_tokens"]
         colon = tokenizer.encode(COLON, add_special_tokens=False).ids
         if len(colon) != 1:
@@ -277,6 +278,11 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         questions = self._questions(body.get("questions"))
         image, size = self._screenshot(images[0])
         text = user_text(state_text(state), questions, self.codes)
+        if self.text_first:  # training's messages(text_first=True): the state, the screenshot, then the questions
+            head, tail = text.split(QUESTIONS_SPLIT, 1)
+            user: list[Any] = [head, *prompt.IMAGE_PLACEHOLDER, "Questions:\n" + tail]
+        else:
+            user = [*prompt.IMAGE_PLACEHOLDER, text]
         parts: prompt.Prompt = [
             prompt.IM_START,
             f"system\n{self.schema.system}",
@@ -284,8 +290,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
             "\n",
             prompt.IM_START,
             "user\n",
-            *prompt.IMAGE_PLACEHOLDER,
-            text,
+            *user,
             *prompt.GENERATION,
             markers(questions),
         ]

@@ -319,3 +319,46 @@ def test_the_processor_keeps_the_screenshot_budget_of_the_package(sky1_client, p
     ).items[0]
     rows, cols = item.grid
     assert rows * cols * 4 * 16 * 16 <= model.max_pixels
+
+
+def test_a_text_first_package_puts_the_state_before_the_screenshot(
+    sky1_package, sky1_client, png_url, tmp_path
+):
+    # stage B's hedge (the user's 14:40 decision): half its requests text-first; decision_config says which layout
+    import shutil
+
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.errors import PackageError
+    from vllm_srun.families.sky1 import package as pkg
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    copy = tmp_path / "text-first"
+    shutil.copytree(sky1_package, copy)
+    config = json.loads((copy / "decision_config.json").read_text())
+    config["layout"] = "text_first"
+    (copy / "decision_config.json").write_text(json.dumps(config))
+    assert pkg.verify(copy).text_first and not pkg.verify(sky1_package).text_first
+    config["layout"] = "sideways"
+    (copy / "decision_config.json").write_text(json.dumps(config))
+    with pytest.raises(PackageError, match="layout"):
+        pkg.verify(copy)
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    model.text_first = True
+    try:
+        body = sky1(_step(png_url(400, 300, 1)))
+        item = model.plan_surface(
+            "decisions", SurfaceRequest("decisions", body, None, False, 0.0)
+        ).items[0]
+    finally:
+        model.text_first = False
+    text = model.tokenizer.decode(item.ids, skip_special_tokens=False)
+    user = text.split("<|im_start|>user\n", 1)[1]
+    assert user.startswith("State:\n") and "<|vision_end|>Questions:\n" in user
+    assert (
+        user.index("State:") < user.index("<|vision_start|>") < user.index("Questions:")
+    )
+    rows, cols = item.grid
+    assert item.ids.count(model.image_token) == rows * cols == item.image.tokens
+    assert [item.ids[at] for at in item.markers] == [model.colon] * len(item.markers)

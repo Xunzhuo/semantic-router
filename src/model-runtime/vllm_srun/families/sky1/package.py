@@ -55,7 +55,12 @@ INFERENCE_FIELDS = (
     "schema_file",
     "max_pixels",
     "image_token_id",
+    "layout",
 )
+LAYOUTS = (
+    "image_first",
+    "text_first",
+)  # where the state goes: after the screenshot, or before it
 TEXT_PREFIXES = ("model.language_model.", "language_model.")
 VISION_PREFIXES = ("model.visual.", "visual.")
 # Tensors a decision model never reads: the language-model head (the readout holds its code rows) and
@@ -109,6 +114,12 @@ class Sky1Package:
     def point_dim(self) -> int:
         return int(self.decision_config["point_head"]["dim"])
 
+    @property
+    def text_first(self) -> bool:
+        """The state before the screenshot and the questions after it (stage B's "layout": "text_first"), so the
+        screenshot's tokens attend to the instruction; image_first (the default) is stage A's order."""
+        return str(self.decision_config.get("layout", LAYOUTS[0])) == "text_first"
+
 
 def is_package(root: Path) -> bool:
     """A Sky-1 export: ``decision_config.json`` names a ``sky1-decision-v0.x`` schema."""
@@ -154,6 +165,8 @@ def check_decision_config(config: Any) -> dict[str, Any]:
     pixels = config.get("max_pixels")
     if pixels is not None and (type(pixels) is not int or pixels < 32 * 32):
         raise PackageError(f"{CONFIG} max_pixels must be a pixel count")
+    if config.get("layout", LAYOUTS[0]) not in LAYOUTS:
+        raise PackageError(f"{CONFIG} layout must be one of {', '.join(LAYOUTS)}")
     return config
 
 

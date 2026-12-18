@@ -11,6 +11,8 @@ from typing import Any
 
 from .schema import POINT, Question
 
+QUESTIONS_SPLIT = "\n\nQuestions:\n"  # where a text_first layout puts the screenshot
+
 
 def user_text(state: str, questions: Sequence[Question], codes: Sequence[str]) -> str:
     blocks = []
@@ -41,11 +43,21 @@ def messages(
     *,
     crop: bool,
     audio: bool,
+    text_first: bool = False,
 ) -> list[dict[str, Any]]:
-    content: list[dict[str, Any]] = [{"type": "image"}]
+    media: list[dict[str, Any]] = [{"type": "image"}]
     if crop:
-        content.append({"type": "image"})
+        media.append({"type": "image"})
     if audio:
-        content.append({"type": "audio"})
-    content.append({"type": "text", "text": user_text(state, questions, codes)})
+        media.append({"type": "audio"})
+    text = user_text(state, questions, codes)
+    if text_first:  # training's decision/render.py messages(text_first=True)
+        head, tail = text.split(QUESTIONS_SPLIT, 1)
+        content = [
+            {"type": "text", "text": head},
+            *media,
+            {"type": "text", "text": "Questions:\n" + tail},
+        ]
+    else:
+        content = [*media, {"type": "text", "text": text}]
     return [{"role": "system", "content": system}, {"role": "user", "content": content}]
