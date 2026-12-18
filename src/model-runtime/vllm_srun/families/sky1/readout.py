@@ -47,6 +47,68 @@ class PointHead(torch.nn.Module):
         return probs, best, off
 
 
+class PointHeadV2(torch.nn.Module):
+    """The second point head (stage B, GUI-Actor's design; training's decision.head.PointHeadV2, ``head_v2/``): the
+    marker's state and the screenshot tokens' go through one self-attention layer of the head's own, with each
+    token's place in the grid added, so every patch sees its neighbours and the question before the query-key
+    scores; the offset reads the head's own features."""
+
+    def __init__(self, hidden: int, dim: int, width: int, heads: int, freqs: int):
+        super().__init__()
+        self.dim, self.heads, self.freqs = dim, heads, freqs
+        self.inp = torch.nn.Linear(hidden, width)
+        self.where = torch.nn.Linear(4 * freqs, width)
+        self.norm1 = torch.nn.LayerNorm(width)
+        self.qkv = torch.nn.Linear(width, 3 * width)
+        self.proj = torch.nn.Linear(width, width)
+        self.norm2 = torch.nn.LayerNorm(width)
+        self.mlp = torch.nn.Sequential(
+            torch.nn.Linear(width, 4 * width),
+            torch.nn.GELU(),
+            torch.nn.Linear(4 * width, width),
+        )
+        self.norm3 = torch.nn.LayerNorm(width)
+        self.q = torch.nn.Linear(width, dim, bias=False)
+        self.k = torch.nn.Linear(width, dim, bias=False)
+        self.off1 = torch.nn.Linear(width + dim, dim)
+        self.off2 = torch.nn.Linear(dim, 2)
+
+    def _grid(self, rows: int, cols: int, like: torch.Tensor) -> torch.Tensor:
+        """Fourier features of each cell's centre, row-major: (rows * cols, 4 * freqs)."""
+        y = (torch.arange(rows, device=like.device, dtype=torch.float32) + 0.5) / rows
+        x = (torch.arange(cols, device=like.device, dtype=torch.float32) + 0.5) / cols
+        yy, xx = (t.flatten() for t in torch.meshgrid(y, x, indexing="ij"))
+        f = math.pi * 2.0 ** torch.arange(
+            self.freqs, device=like.device, dtype=torch.float32
+        )
+        ang = torch.cat([xx[:, None] * f, yy[:, None] * f], -1)
+        return torch.cat([ang.sin(), ang.cos()], -1).to(like.dtype)
+
+    def locate(
+        self, marker: torch.Tensor, image: torch.Tensor, grid: tuple[int, int]
+    ) -> tuple[torch.Tensor, int, torch.Tensor]:
+        """As PointHead.locate, for one marker state (H,), the image tokens' states (M, H) and their (rows, cols)."""
+        rows, cols = grid
+        x = self.inp(torch.cat([marker[None], image]))
+        x = torch.cat([x[:1], x[1:] + self.where(self._grid(rows, cols, x))])[None]
+        n, w = x.shape[1], x.shape[2]
+        q, k, v = (
+            self.qkv(self.norm1(x))
+            .view(1, n, 3, self.heads, w // self.heads)
+            .permute(2, 0, 3, 1, 4)
+        )
+        a = F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(1, n, w)
+        x = x + self.proj(a)
+        x = self.norm3(x + self.mlp(self.norm2(x)))[0]
+        qv, keys, feats = self.q(x[0]), self.k(x[1:]), x[1:]
+        probs = F.softmax((keys @ qv).float() / math.sqrt(self.dim), -1)
+        best = int(probs.argmax())
+        off = torch.sigmoid(
+            self.off2(F.gelu(self.off1(torch.cat([feats[best], qv], -1))))
+        ).float()
+        return probs, best, off
+
+
 def code_answer(
     logits: torch.Tensor,
     question: Question,
@@ -102,4 +164,20 @@ def load_point_head(
         raise ValueError(
             f"point head tensors: missing {missing}, unexpected {unexpected}"
         )
+    return head.eval()
+
+
+def load_point_head_v2(
+    tensors: Mapping[str, torch.Tensor], hidden: int, config: Mapping[str, Any]
+) -> PointHeadV2:
+    head = PointHeadV2(
+        hidden,
+        int(config["dim"]),
+        int(config["width"]),
+        int(config["heads"]),
+        int(config["freqs"]),
+    )
+    missing, unexpected = head.load_state_dict(dict(tensors), strict=False)
+    if missing or unexpected:
+        raise ValueError(f"head_v2 tensors: missing {missing}, unexpected {unexpected}")
     return head.eval()

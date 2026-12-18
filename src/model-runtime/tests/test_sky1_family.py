@@ -362,3 +362,83 @@ def test_a_text_first_package_puts_the_state_before_the_screenshot(
     rows, cols = item.grid
     assert item.ids.count(model.image_token) == rows * cols == item.image.tokens
     assert [item.ids[at] for at in item.markers] == [model.colon] * len(item.markers)
+
+
+def test_a_package_can_answer_points_with_the_second_head(
+    sky1_package, sky1_client, png_url, tmp_path
+):
+    # stage B's second point head (training's decision.head.PointHeadV2, saved in head_v2/), chosen by the package's
+    # point_readout; the runtime's head reads exactly as the training class does
+    import math
+    import shutil
+
+    import torch
+    import torch.nn.functional as F
+    from safetensors.torch import save_file
+
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.errors import PackageError
+    from vllm_srun.families.sky1 import package as pkg
+    from vllm_srun.families.sky1.readout import PointHeadV2, load_point_head_v2
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    details = pkg.verify(sky1_package)
+    hidden = int(details.config["text_config"]["hidden_size"])
+    cfg = {
+        "class": "decision.head.PointHeadV2",
+        "dim": 8,
+        "width": 32,
+        "heads": 4,
+        "freqs": 4,
+    }
+    torch.manual_seed(0)
+    head = PointHeadV2(hidden, 8, 32, 4, 4)
+    copy = tmp_path / "head-v2"
+    shutil.copytree(sky1_package, copy)
+    config = json.loads((copy / "decision_config.json").read_text())
+    config["point_readout"] = "head_v2"
+    (copy / "decision_config.json").write_text(json.dumps(config))
+    with pytest.raises(PackageError, match="head_v2"):
+        pkg.verify(copy)  # named, but its files are missing
+    (copy / "head_v2").mkdir()
+    save_file(
+        {k: v.contiguous() for k, v in head.state_dict().items()},
+        str(copy / "head_v2" / "point_head.safetensors"),
+    )
+    (copy / "head_v2" / "config.json").write_text(json.dumps(cfg))
+    second = pkg.verify(copy)
+    assert (
+        second.point_readout == "head_v2"
+        and second.model_sha256 != details.model_sha256
+    )
+
+    # the runtime's locate against training's encode + offset (decision/head.py), on the same weights
+    loaded = load_point_head_v2(head.state_dict(), hidden, cfg)
+    marker, image, rows, cols = torch.randn(hidden), torch.randn(6, hidden), 2, 3
+    probs, best, off = loaded.locate(marker, image, (rows, cols))
+    x = head.inp(torch.cat([marker[None], image]))
+    x = torch.cat([x[:1], x[1:] + head.where(head._grid(rows, cols, x))])[None]
+    n, w = x.shape[1], x.shape[2]
+    q, k, v = head.qkv(head.norm1(x)).view(1, n, 3, 4, w // 4).permute(2, 0, 3, 1, 4)
+    x = x + head.proj(
+        F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(1, n, w)
+    )
+    x = head.norm3(x + head.mlp(head.norm2(x)))[0]
+    ref = F.softmax((head.k(x[1:]) @ head.q(x[0])).float() / math.sqrt(8), -1)
+    assert torch.allclose(probs, ref, atol=1e-6) and best == int(ref.argmax())
+    assert off.shape == (2,) and bool(((off >= 0) & (off < 1)).all())
+
+    # and a step request answers its point with it
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    model.head2 = loaded.to(next(model.head.parameters()).device)
+    try:
+        body = sky1(_step(png_url(400, 300, 1)))
+        plan = model.plan_surface(
+            "decisions", SurfaceRequest("decisions", body, None, False, 0.0)
+        )
+        assert (
+            plan.items[0].grid[0] * plan.items[0].grid[1] == plan.items[0].image.tokens
+        )
+    finally:
+        model.head2 = None

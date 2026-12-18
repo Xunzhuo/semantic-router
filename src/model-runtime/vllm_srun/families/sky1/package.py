@@ -35,6 +35,12 @@ from .schema import FORMAT_PREFIX, MAX_OPTIONS
 CONFIG = "decision_config.json"
 READOUT = "readout.safetensors"
 POINT_HEAD = "point_head.safetensors"
+POINT_HEAD_V2 = "head_v2/point_head.safetensors"  # stage B's second point head, read when point_readout says so
+POINT_HEAD_V2_CONFIG = "head_v2/config.json"
+READOUTS = (
+    "head",
+    "head_v2",
+)  # which head answers a point question (decision_config's point_readout)
 MODEL_FILES = (
     "config.json",
     "tokenizer.json",
@@ -56,6 +62,7 @@ INFERENCE_FIELDS = (
     "max_pixels",
     "image_token_id",
     "layout",
+    "point_readout",
 )
 LAYOUTS = (
     "image_first",
@@ -115,6 +122,17 @@ class Sky1Package:
         return int(self.decision_config["point_head"]["dim"])
 
     @property
+    def point_readout(self) -> str:
+        return str(self.decision_config.get("point_readout", READOUTS[0]))
+
+    @property
+    def head_v2_config(self) -> dict[str, Any]:
+        config: dict[str, Any] = read_json(
+            self.root / POINT_HEAD_V2_CONFIG, mapping=True
+        )
+        return config
+
+    @property
     def text_first(self) -> bool:
         """The state before the screenshot and the questions after it (stage B's "layout": "text_first"), so the
         screenshot's tokens attend to the instruction; image_first (the default) is stage A's order."""
@@ -167,6 +185,10 @@ def check_decision_config(config: Any) -> dict[str, Any]:
         raise PackageError(f"{CONFIG} max_pixels must be a pixel count")
     if config.get("layout", LAYOUTS[0]) not in LAYOUTS:
         raise PackageError(f"{CONFIG} layout must be one of {', '.join(LAYOUTS)}")
+    if config.get("point_readout", READOUTS[0]) not in READOUTS:
+        raise PackageError(
+            f"{CONFIG} point_readout must be one of {', '.join(READOUTS)}"
+        )
     return config
 
 
@@ -374,7 +396,17 @@ def verify(root: Path) -> Sky1Package:
         )
     processor_file, processor = image_processor(root)
     weights = weight_files(root)
-    files = named_files(root, [*MODEL_FILES, schema_name, processor_file, *weights])
+    second = (
+        [POINT_HEAD_V2, POINT_HEAD_V2_CONFIG]
+        if decision.get("point_readout") == "head_v2"
+        else []
+    )
+    for name in second:
+        if not (root / name).is_file():
+            raise PackageError(f"point_readout head_v2 needs {name}")
+    files = named_files(
+        root, [*MODEL_FILES, schema_name, processor_file, *weights, *second]
+    )
     counts, text_prefix, vision_prefix = tensor_groups(root, weights)
     text = config["text_config"]
     hidden = text.get("hidden_size")

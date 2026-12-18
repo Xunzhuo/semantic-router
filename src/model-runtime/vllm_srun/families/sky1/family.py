@@ -54,7 +54,14 @@ from ...registry.artifacts import canonical_json
 from ..decision3 import images as img
 from ..decision3 import prompt
 from . import package as pkg
-from .readout import PointHead, code_answer, load_point_head, point_answer
+from .readout import (
+    PointHead,
+    PointHeadV2,
+    code_answer,
+    load_point_head,
+    load_point_head_v2,
+    point_answer,
+)
 from .render import QUESTIONS_SPLIT, markers, user_text
 from .schema import FORMAT_PREFIX, POINT, Question, Schema, state_text
 
@@ -176,6 +183,13 @@ class Sky1Family(ModelFamily):
             load_file(str(root / pkg.POINT_HEAD)), hidden, details.point_dim
         )
         head = head.to(device, torch.bfloat16)
+        head2 = (
+            load_point_head_v2(
+                load_file(str(root / pkg.POINT_HEAD_V2)), hidden, details.head_v2_config
+            ).to(device)
+            if details.point_readout == "head_v2"
+            else None
+        )
         image_token = backend.token_to_id(prompt.IMAGE_TOKEN)
         if image_token != details.config.get("image_token_id"):
             raise PackageError("the tokenizer's image token differs from config.json")
@@ -218,6 +232,7 @@ class Sky1Family(ModelFamily):
             head,
             settings,
             image_token,
+            head2=head2,
         )
 
 
@@ -235,6 +250,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         head: PointHead,
         settings: img.ProcessorSettings,
         image_token: int,
+        head2: PointHeadV2 | None = None,
     ):
         self.info = info
         self.engine_model = engine_model
@@ -245,6 +261,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         self.pad_id = pad_id
         self.readout = readout
         self.head = head
+        self.head2 = head2  # stage B's second point head, when the package's point_readout names it (FP32)
         self.settings = settings
         self.image_token = image_token
         self.max_pixels = details.max_pixels
@@ -412,7 +429,11 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         with torch.inference_mode():
             logits = F.linear(marks.to(self.readout.dtype), self.readout).float()
             for index, question in enumerate(item.questions):
-                if question.type == POINT:
+                if question.type == POINT and self.head2 is not None:
+                    probs, best, offset = self.head2.locate(
+                        marks[index].float(), image.float(), item.grid
+                    )
+                elif question.type == POINT:
                     probs, best, offset = self.head.locate(
                         marks[index].to(torch.bfloat16), image.to(torch.bfloat16)
                     )
