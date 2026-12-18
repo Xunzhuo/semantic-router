@@ -442,3 +442,71 @@ def test_a_package_can_answer_points_with_the_second_head(
         )
     finally:
         model.head2 = None
+
+
+def test_a_package_trained_with_bins_answers_point_x_and_point_y(
+    sky1_package, sky1_client, png_url, tmp_path
+):
+    # (f), coordinator 15:06: point_x / point_y as 250 bins of 4 on the 0..1000 grid, read as codes in the same pass
+    import shutil
+
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.errors import PackageError
+    from vllm_srun.families.sky1 import package as pkg
+    from vllm_srun.families.sky1.readout import bins_answer
+    from vllm_srun.families.sky1.schema import BIN_COUNT, BIN_TEXT, Schema
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    copy = tmp_path / "bins"
+    shutil.copytree(sky1_package, copy)
+    config = json.loads((copy / "decision_config.json").read_text())
+    config["trained"] = {
+        "layouts": ["image_first", "text_first"],
+        "readouts": ["head", "bins"],
+        "future": 1,
+    }
+    (copy / "decision_config.json").write_text(json.dumps(config))
+    details = pkg.verify(copy)
+    assert details.trains("bins") and not details.trains("head_v2")
+    config["point_readout"] = (
+        "head_v2"  # a serving choice the package was not trained with
+    )
+    (copy / "decision_config.json").write_text(json.dumps(config))
+    with pytest.raises(PackageError, match="not among the trained"):
+        pkg.verify(copy)
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    codes = model.codes
+    if len(codes) < BIN_COUNT:
+        pytest.skip("the fixture package has fewer than 250 codes")
+    schema = Schema(details.schema, codes, bins=True)
+    question = schema.question("point_x")
+    assert question.type == "bins" and len(question.options) == BIN_COUNT
+    assert question.instructions == BIN_TEXT["point_x"].format(
+        n=BIN_COUNT, first=codes[0], last=codes[BIN_COUNT - 1]
+    )
+    logits = torch.full((255,), -9.0)
+    logits[132] = 9.0
+    answer = bins_answer(logits, BIN_COUNT)
+    assert answer["bin"] == 132 and answer["grid"] == 530.0 and answer["p"] > 0.99
+    saved = model.schema
+    model.schema = schema
+    try:
+        body = sky1(
+            {
+                **_step(png_url(400, 300, 1)),
+                "questions": [{"name": "point_x"}, {"name": "point_y"}],
+            }
+        )
+        item = model.plan_surface(
+            "decisions", SurfaceRequest("decisions", body, None, False, 0.0)
+        ).items[0]
+        text = model.tokenizer.decode(item.ids, skip_special_tokens=False)
+        assert (
+            "point_x: Where is the target from left to right?" in text
+            and f"\n{codes[0]}: 0" not in text
+        )
+        assert text.endswith("point_x:\npoint_y:")
+    finally:
+        model.schema = saved

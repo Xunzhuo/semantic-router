@@ -41,6 +41,8 @@ READOUTS = (
     "head",
     "head_v2",
 )  # which head answers a point question (decision_config's point_readout)
+# decision_config's "trained" ({"layouts": [...], "readouts": [...]}, MODEL 15:05): what the package can serve; the
+# serving fields "layout" and "point_readout" pick one of them, and "bins" there adds point_x / point_y
 MODEL_FILES = (
     "config.json",
     "tokenizer.json",
@@ -63,6 +65,7 @@ INFERENCE_FIELDS = (
     "image_token_id",
     "layout",
     "point_readout",
+    "trained",
 )
 LAYOUTS = (
     "image_first",
@@ -124,6 +127,12 @@ class Sky1Package:
     @property
     def point_readout(self) -> str:
         return str(self.decision_config.get("point_readout", READOUTS[0]))
+
+    def trains(self, readout: str) -> bool:
+        """Whether decision_config's "trained" lists this readout (unknown keys there are ignored)."""
+        trained = self.decision_config.get("trained")
+        listed = trained.get("readouts") if isinstance(trained, dict) else None
+        return isinstance(listed, list) and readout in listed
 
     @property
     def head_v2_config(self) -> dict[str, Any]:
@@ -189,6 +198,21 @@ def check_decision_config(config: Any) -> dict[str, Any]:
         raise PackageError(
             f"{CONFIG} point_readout must be one of {', '.join(READOUTS)}"
         )
+    trained = config.get("trained")
+    if trained is not None:
+        if not isinstance(trained, dict):
+            raise PackageError(
+                f"{CONFIG} trained must be an object (layouts, readouts)"
+            )
+        for field, key, default in (
+            ("layout", "layouts", LAYOUTS[0]),
+            ("point_readout", "readouts", READOUTS[0]),
+        ):
+            listed = trained.get(key)
+            if isinstance(listed, list) and config.get(field, default) not in listed:
+                raise PackageError(
+                    f"{CONFIG} {field} {config.get(field, default)!r} is not among the trained {key}"
+                )
     return config
 
 

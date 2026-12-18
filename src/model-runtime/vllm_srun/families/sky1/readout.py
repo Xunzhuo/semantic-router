@@ -130,6 +130,20 @@ def code_answer(
     }
 
 
+def bins_answer(logits: torch.Tensor, n: int, *, top: int = 3) -> dict[str, Any]:
+    """A bins question's answer (point_x / point_y): the softmax over its first n codes, the best bin and the
+    centre of that bin on the 0-1000 grid (the harness pairs the two axes into a point)."""
+    p = F.softmax(logits[:n].float(), -1)
+    order = torch.argsort(p, descending=True).tolist()
+    best = order[0]
+    return {
+        "bin": best,
+        "grid": round((best + 0.5) * GRID / n, 1),
+        "p": round(float(p[best]), 6),
+        "top": [[i, round(float(p[i]), 6)] for i in order[:top]],
+    }
+
+
 def point_answer(
     probs: torch.Tensor,
     best: int,

@@ -57,13 +57,14 @@ from . import package as pkg
 from .readout import (
     PointHead,
     PointHeadV2,
+    bins_answer,
     code_answer,
     load_point_head,
     load_point_head_v2,
     point_answer,
 )
 from .render import QUESTIONS_SPLIT, markers, user_text
-from .schema import FORMAT_PREFIX, POINT, Question, Schema, state_text
+from .schema import BINS, FORMAT_PREFIX, POINT, Question, Schema, state_text
 
 __all__ = ["Sky1Family", "Sky1Model"]
 
@@ -254,8 +255,8 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
     ):
         self.info = info
         self.engine_model = engine_model
-        self.schema = Schema(details.schema)
         self.codes: list[str] = list(details.decision_config["codes"])
+        self.schema = Schema(details.schema, self.codes, bins=details.trains("bins"))
         self.tokenizer = tokenizer
         self.prompts = prompt.PromptEncoder(tokenizer)
         self.pad_id = pad_id
@@ -475,6 +476,8 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
                 out[question.name] = point_answer(
                     probs, best, offset, item.grid, item.size
                 )
+            elif question.type == BINS:
+                out[question.name] = bins_answer(value, len(question.options))
             else:
                 out[question.name] = code_answer(value, question, self.codes)
         return out

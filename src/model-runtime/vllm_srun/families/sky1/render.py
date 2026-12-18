@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from .schema import POINT, Question
+from .schema import BINS, POINT, Question
 
 QUESTIONS_SPLIT = "\n\nQuestions:\n"  # where a text_first layout puts the screenshot
 
@@ -18,7 +18,10 @@ def user_text(state: str, questions: Sequence[Question], codes: Sequence[str]) -
     blocks = []
     for q in questions:
         lines = [f"{q.name}: {q.instructions}"]
-        if q.type != POINT:
+        if q.type not in (
+            POINT,
+            BINS,
+        ):  # a bins question names its codes in its instructions
             for code, key, desc in zip(codes, q.options, q.descriptions, strict=False):
                 lines.append(f"{code}: {key}" + (f" - {desc}" if desc else ""))
         blocks.append("\n".join(lines))
