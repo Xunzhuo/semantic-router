@@ -196,6 +196,13 @@ def check_decision_config(config: Any) -> dict[str, Any]:
         FORMAT_PREFIX
     ):
         raise PackageError(f"{CONFIG} must name a {FORMAT_PREFIX}x format")
+    serve = config.get("serve")
+    if isinstance(serve, dict):
+        # stage B's and C's packages name their serving choices in the card's serve block ("serve": {"layout",
+        # "point_readout"}); the top level, when it sets them, wins
+        for field in ("layout", "point_readout"):
+            if field not in config and isinstance(serve.get(field), str):
+                config[field] = serve[field]
     codes, ids = config.get("codes"), config.get("token_ids")
     if (
         not isinstance(codes, list)

@@ -576,6 +576,32 @@ def test_a_package_trained_for_the_text_readout_names_its_lm_head(
     assert pkg.verify(copy).trains("text")
 
 
+def test_the_serving_choices_are_read_from_the_cards_serve_block(sky1_package, tmp_path):
+    # dec-b-final and dec-c-final put "layout" and "point_readout" under "serve"; read only at the top level, the
+    # runtime served the head and the card's text point never answered
+    import shutil
+
+    from vllm_srun.families.sky1 import package as pkg
+
+    copy = tmp_path / "serve"
+    shutil.copytree(sky1_package, copy)
+    path = copy / "decision_config.json"
+    config = json.loads(path.read_text())
+    config.pop("point_readout", None)
+    config["serve"] = {"layout": "image_first", "point_readout": "text"}
+    config["trained"] = {
+        "layouts": ["image_first"],
+        "point_readouts": ["head", "text"],
+        "point_text": {"marker": "\nxy:", "max_new_tokens": 12},
+    }
+    path.write_text(json.dumps(config))
+    details = pkg.verify(copy)
+    assert details.point_readout == "text" and details.point_text["max_new_tokens"] == 12
+    config["point_readout"] = "head"  # the top level wins
+    path.write_text(json.dumps(config))
+    assert pkg.verify(copy).point_readout == "head"
+
+
 def test_a_text_readout_point_is_written_after_the_marker_by_the_lm_head(
     sky1_client, png_url
 ):
