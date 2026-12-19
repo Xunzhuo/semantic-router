@@ -15,6 +15,8 @@ run one per forward; a forward of several requests runs their rows padded under 
 
 from __future__ import annotations
 
+import math
+
 import dataclasses
 import hashlib
 import time
@@ -64,6 +66,7 @@ from .readout import (
     load_point_head_v2,
     point_answer,
     text_point,
+    TextPoint,
     text_point_answer,
 )
 from .render import QUESTIONS_SPLIT, markers, user_text
@@ -449,8 +452,12 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         values: dict[str, Any] = {}
         with torch.inference_mode():
             logits = F.linear(marks.to(self.readout.dtype), self.readout).float()
+            # the card's two requests (MODEL 10:27): the step request (no bins) takes the head's point, the point
+            # request (the bins asked before it, as trained) the point the LM head writes
+            asks_bins = any(q.type == BINS for q in item.questions)
+            text = self.point_text is not None and (asks_bins or (self.head is None and self.head2 is None))
             for index, question in enumerate(item.questions):
-                if question.type == POINT and self.point_text is not None:
+                if question.type == POINT and text:
                     values[question.name] = self._point_text(item, features)
                 elif question.type == POINT:
                     if self.head2 is not None:
@@ -468,11 +475,13 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
 
     def _point_text(
         self, item: Sky1Item, features: torch.Tensor
-    ) -> tuple[float, float] | None:
+    ) -> TextPoint | None:
         """The point as the LM head writes it after the answer markers and the text readout's marker (#351):
-        " x, y" on the 0-1000 grid within max_new_tokens; None when what it writes is not a point."""
+        " x, y" on the 0-1000 grid within max_new_tokens, with the joint probability of its tokens; None when what
+        it writes is not a point."""
         assert self.point_text is not None
         ids = [*item.ids, *self.xy_ids]
+        probs: list[list[float]] = [[]]
         tokens = self.engine_model.generate_images(
             ForwardBatch(
                 input_ids=torch.tensor([ids]),
@@ -491,8 +500,12 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
             max_new_tokens=int(self.point_text["max_new_tokens"]),
             eos_token_id=self.newline,
             pad_token_id=self.pad_id,
+            probs=probs,
         )
-        return text_point(self.tokenizer.decode(tokens[0]))
+        point = text_point(self.tokenizer.decode(tokens[0]))
+        if point is None:
+            return None
+        return TextPoint(*point, math.prod(probs[0]) if probs[0] else 0.0)
 
     # ------------------------------------------------------------------ answers
 
@@ -522,7 +535,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
                     "type": question.type,
                     "error": INVALID_MODEL_OUTPUT,
                 }
-            elif question.type == POINT and self.point_text is not None:
+            elif question.type == POINT and isinstance(value, TextPoint):
                 out[question.name] = text_point_answer(value, item.size)
             elif question.type == POINT:
                 probs, best, offset = value

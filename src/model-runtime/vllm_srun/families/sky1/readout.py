@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 import torch
 import torch.nn.functional as F
@@ -148,6 +148,14 @@ def bins_answer(logits: torch.Tensor, n: int, *, top: int = 3) -> dict[str, Any]
 _TEXT_POINT = re.compile(r"^\s*(\d{1,4})\s*,\s*(\d{1,4})")
 
 
+class TextPoint(NamedTuple):
+    """A point the LM head wrote, on the 0-1000 grid, and the product of its tokens' probabilities to the line end."""
+
+    grid_x: float
+    grid_y: float
+    p_joint: float
+
+
 def text_point(text: str) -> tuple[float, float] | None:
     """The point the text readout wrote (" 530, 742"), on the 0-1000 grid; None when it wrote something else."""
     found = _TEXT_POINT.match(text)
@@ -159,19 +167,19 @@ def text_point(text: str) -> tuple[float, float] | None:
     return float(x), float(y)
 
 
-def text_point_answer(
-    value: tuple[float, float], size: tuple[int, int]
-) -> dict[str, Any]:
-    """A point the LM head wrote: grid_x, grid_y as written, x, y in pixels. Written text has no patch probability:
-    confidence 1.0, so a client does not ask again on a crop, and readout says where it came from."""
-    gx, gy = value
+def text_point_answer(value: TextPoint, size: tuple[int, int]) -> dict[str, Any]:
+    """A point the LM head wrote: grid_x, grid_y as written, x, y in pixels; its confidence is the joint probability
+    of the tokens it wrote (the card's second look asks again on a native crop below 0.03), and readout says where
+    it came from."""
+    gx, gy, joint = value
     w, h = size
     return {
         "x": round(gx / GRID * w, 1),
         "y": round(gy / GRID * h, 1),
         "grid_x": round(gx, 1),
         "grid_y": round(gy, 1),
-        "confidence": 1.0,
+        "confidence": round(joint, 6),
+        "p_joint": round(joint, 6),
         "readout": "text",
     }
 

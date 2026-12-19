@@ -167,6 +167,7 @@ def greedy_embeds(
     max_new_tokens: int,
     eos_token_id: int | None,
     pad_token_id: int,
+    probs: list[list[float]] | None = None,
 ) -> list[list[int]]:
     """Greedy new tokens after unpadded prompts given as embeddings ``[B, L, hidden]`` (image features in place,
     ``Qwen3_5Backbone.embed``) with their rotary ``positions`` ``[3, B, L]`` (``rope_index``). The new tokens are
@@ -190,6 +191,7 @@ def greedy_embeds(
         max_new_tokens,
         eos_token_id,
         pad_token_id,
+        probs=probs,
     )
 
 
@@ -203,13 +205,21 @@ def _decode(
     max_new_tokens: int,
     eos_token_id: int | None,
     pad_token_id: int,
+    probs: list[list[float]] | None = None,
 ) -> list[list[int]]:
-    """The greedy loop after a prefill: ``hidden``'s last position gives the first token."""
+    """The greedy loop after a prefill: ``hidden``'s last position gives the first token. With ``probs`` (one list
+    per row), each chosen token's probability is appended to its row (the end token's is not)."""
     mask = attention_mask
     done = [False] * hidden.shape[0]
     chosen: list[list[int]] = [[] for _ in done]
     for step_index in range(max_new_tokens):
-        tokens = torch.argmax(logits_of(hidden, weight), dim=-1)
+        logits = logits_of(hidden, weight)
+        tokens = torch.argmax(logits, dim=-1)
+        picked = (
+            torch.softmax(logits.float(), dim=-1).gather(-1, tokens.unsqueeze(-1)).squeeze(-1).tolist()
+            if probs is not None
+            else None
+        )
         already = list(done)
         for index, token in enumerate(tokens.tolist()):
             if done[index]:
@@ -218,6 +228,8 @@ def _decode(
                 done[index] = True
             else:
                 chosen[index].append(token)
+                if probs is not None and picked is not None:
+                    probs[index].append(float(picked[index]))
         if all(done) or step_index == max_new_tokens - 1:
             break
         feed = tokens.clone()

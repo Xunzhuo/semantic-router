@@ -988,6 +988,7 @@ class NativeEngineModel(EngineModel):
         max_new_tokens: int,
         eos_token_id: int | None,
         pad_token_id: int,
+        probs: list[list[float]] | None = None,
     ) -> list[list[int]]:
         """Greedy tokens after unpadded image prompts (Sky-1's text point readout): the vision tower's features in
         place of the placeholders, then the LM head."""
@@ -1021,6 +1022,7 @@ class NativeEngineModel(EngineModel):
                     max_new_tokens,
                     eos_token_id,
                     pad_token_id,
+                    probs=probs,
                 )
 
         with self._backbone_lock:

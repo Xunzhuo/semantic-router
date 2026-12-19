@@ -518,17 +518,19 @@ def test_a_package_trained_with_bins_answers_point_x_and_point_y(
 
 def test_the_text_readout_parses_the_point_the_lm_head_writes():
     # MODEL #351: the text readout writes " {x}, {y}\n" on the 0-1000 grid after the marker
-    from vllm_srun.families.sky1.readout import text_point, text_point_answer
+    from vllm_srun.families.sky1.readout import TextPoint, text_point, text_point_answer
 
     assert text_point(" 530, 742\n") == (530.0, 742.0)
     assert text_point("530,742") == (530.0, 742.0)
     assert text_point(" 1001, 5") is None and text_point(" left") is None
-    assert text_point_answer((500.0, 250.0), (2000, 1000)) == {
+    # its confidence is the joint probability of the tokens written (the card's second look below 0.03)
+    assert text_point_answer(TextPoint(500.0, 250.0, 0.0125), (2000, 1000)) == {
         "x": 1000.0,
         "y": 250.0,
         "grid_x": 500.0,
         "grid_y": 250.0,
-        "confidence": 1.0,
+        "confidence": 0.0125,
+        "p_joint": 0.0125,
         "readout": "text",
     }
 
@@ -587,13 +589,16 @@ def test_a_text_readout_point_is_written_after_the_marker_by_the_lm_head(
     written = model.tokenizer.encode(" 530, 742", add_special_tokens=False).ids
     calls = []
 
-    def generate_images(batch, *, max_new_tokens, eos_token_id, pad_token_id):
+    def generate_images(batch, *, max_new_tokens, eos_token_id, pad_token_id, probs=None):
         calls.append((batch.input_ids[0].tolist(), max_new_tokens, eos_token_id))
+        if probs is not None:
+            probs[0].extend([0.5] * len(written))
         return [written]
 
-    saved = (model.point_text, model.xy_ids)
+    saved = (model.point_text, model.xy_ids, model.head, model.head2)
     model.point_text = {"marker": "\nxy:", "max_new_tokens": 12}
     model.xy_ids = model.tokenizer.encode("\nxy:", add_special_tokens=False).ids
+    model.head = model.head2 = None  # a package that answers points only as text
     engine.generate_images = generate_images
     try:
         body = sky1(_step(png_url(400, 300, 1)))
@@ -606,6 +611,7 @@ def test_a_text_readout_point_is_written_after_the_marker_by_the_lm_head(
             742.0,
         )
         assert answers["point"]["readout"] == "text"
+        assert answers["point"]["p_joint"] == round(0.5 ** len(written), 6)
         ids, budget, eos = calls[0]
         assert (
             ids == [*plan.items[0].ids, *model.xy_ids]
@@ -613,7 +619,52 @@ def test_a_text_readout_point_is_written_after_the_marker_by_the_lm_head(
             and eos == model.newline
         )
     finally:
-        model.point_text, model.xy_ids = saved
+        model.point_text, model.xy_ids, model.head, model.head2 = saved
+        del engine.generate_images
+
+
+def test_the_step_request_takes_the_heads_point_and_the_point_request_the_written_one(
+    sky1_package, sky1_client, png_url
+):
+    # MODEL 10:27, the card's two requests: (1) the step request without bins answers the point with the head (the
+    # fallback); (2) the point request, with point_x / point_y asked before it as trained, with the point the LM head
+    # writes after "\nxy:" and its joint probability
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.families.sky1 import package as pkg
+    from vllm_srun.families.sky1.schema import BIN_COUNT, Schema
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    if len(model.codes) < BIN_COUNT or model.head is None:
+        pytest.skip("the fixture package has fewer than 250 codes or no head")
+    engine = model.engine_model
+    written = model.tokenizer.encode(" 530, 742", add_special_tokens=False).ids
+
+    def generate_images(batch, *, max_new_tokens, eos_token_id, pad_token_id, probs=None):
+        if probs is not None:
+            probs[0].extend([0.1] * len(written))
+        return [written]
+
+    saved = (model.point_text, model.xy_ids, model.schema)
+    model.point_text = {"marker": "\nxy:", "max_new_tokens": 12}
+    model.xy_ids = model.tokenizer.encode("\nxy:", add_special_tokens=False).ids
+    model.schema = Schema(pkg.verify(sky1_package).schema, model.codes, bins=True)
+    engine.generate_images = generate_images
+
+    def ask(questions):
+        body = sky1({**_step(png_url(400, 300, 1)), "questions": questions})
+        plan = model.plan_surface("decisions", SurfaceRequest("decisions", body, None, False, 0.0))
+        return model.finish_surface(plan, model.run(plan.items))["answers"]
+
+    try:
+        step = ask([{"name": "state"}, {"name": "action"}, {"name": "point"}])
+        assert step["point"].get("readout") != "text"
+        point = ask([{"name": "state"}, {"name": "action"}, {"name": "point_x"}, {"name": "point_y"}, {"name": "point"}])
+        assert point["point"]["readout"] == "text" and point["point"]["grid_x"] == 530.0
+        assert point["point"]["p_joint"] == round(0.1 ** len(written), 6) < 0.03
+    finally:
+        model.point_text, model.xy_ids, model.schema = saved
         del engine.generate_images
 
 

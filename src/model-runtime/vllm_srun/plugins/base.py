@@ -657,8 +657,10 @@ class EngineModel(ABC):
         max_new_tokens: int,
         eos_token_id: int | None,
         pad_token_id: int,
+        probs: list[list[float]] | None = None,
     ) -> list[list[int]]:
-        """Greedy new token ids after unpadded image prompts (``ForwardBatch.images``), like ``generate``."""
+        """Greedy new token ids after unpadded image prompts (``ForwardBatch.images``), like ``generate``; with
+        ``probs``, each chosen token's probability per row."""
         raise NotImplementedError(
             f"{type(self).__name__} does not generate after images"
         )
