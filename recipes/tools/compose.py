@@ -168,6 +168,17 @@ class Recipes:
             raise _unknown("harness", harness_id, list(self.harnesses))
         return self.harnesses[harness_id]
 
+    def support_level(self, harness_id: str) -> str | None:
+        """A harness's level under the support contract: Supported when every check is done or not applicable,
+        Preview when connect and identity are done, else None (not listed)."""
+        checks = self.harness(harness_id)["support"]["checks"]
+        status = {check["id"]: (checks.get(check["id"]) or {}).get("status") for check in self.taxonomy["support_checks"]}
+        if all(value in ("done", "not-applicable") for value in status.values()):
+            return "supported"
+        if status.get("connect") == "done" and status.get("identity") == "done":
+            return "preview"
+        return None
+
     # Binding.
 
     def bindings(self, recipe: dict[str, Any], style: dict[str, Any]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:

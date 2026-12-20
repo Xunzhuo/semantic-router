@@ -75,6 +75,65 @@ hardware:
 # The agent harnesses recipes support, by the Router's agent-signal ids (src/semantic-router/pkg/config/agent_signal.go).
 router_harnesses: [claude_code, codex, opencode, deepseek_harness, openclaw, antigravity]
 
+# The harness support contract: twelve checks in four layers, each declared in every harnesses/<id>.yaml with its
+# evidence. A harness is Supported when every check is done or not applicable, and in Preview when connect and
+# identity are done; below that the site doesn't list it.
+support_layers:
+  - {id: connect, title: Connect}
+  - {id: recognition, title: Recognition}
+  - {id: protocol, title: Protocol}
+  - {id: proof, title: Proof}
+support_checks:
+  - id: connect
+    layer: connect
+    title: One-command connect
+    description: vllm-sr connect writes the harness's settings, with a dry run, an undo to the exact bytes, and a status.
+  - id: self-check
+    layer: connect
+    title: Self-check
+    description: The probes, and --check running the harness itself; --launch where the harness can.
+  - id: limits
+    layer: connect
+    title: Limits, model names and tools
+    description: Context and output limits, the harness's own model names reaching the entrypoint, unsupported tools off.
+  - id: identity
+    layer: recognition
+    title: Harness identity
+    description: The Router knows the harness, so rules can name it.
+  - id: session
+    layer: recognition
+    title: Session
+    description: Each session has its routing memory and keeps its step.
+  - id: subagents
+    layer: recognition
+    title: Subagents
+    description: Each subagent has a session of its own; not applicable to a harness without subagents.
+  - id: housekeeping
+    layer: recognition
+    title: Housekeeping calls
+    description: Titles and compactions are classed, sent small, and never move the step.
+  - id: harness-turns
+    layer: recognition
+    title: Harness-written turns
+    description: Reports, reminders, notifications and command echoes the harness writes are held, not decided.
+  - id: compaction
+    layer: recognition
+    title: Compaction continuity
+    description: A compacted session keeps its routing memory and step.
+  - id: api
+    layer: protocol
+    title: API
+    description: The harness's API is translated to any backend.
+  - id: recipes
+    layer: proof
+    title: Recipes
+    description: Every routing recipe, with every style it supports, passes connect's configuration check with no finding.
+  - id: recording
+    layer: proof
+    title: Recording
+    description: A recording of a real session from an official install is replayed in CI for each version tested.
+support_statuses: [done, open, not-applicable]
+
 # Client and backend protocols: OpenAI Chat Completions, OpenAI Responses, Anthropic Messages.
 protocols: [chat, responses, messages]
 

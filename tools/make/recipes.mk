@@ -11,6 +11,7 @@ recipes-check: build-sr-dsl ## Check the recipes tree: schemas, references, prob
 	@$(LOG_TARGET)
 	@$(RECIPES_PYTHON) recipes/tools/check.py
 	@$(RECIPES_PYTHON) recipes/tools/build.py dsl --check
+	@$(RECIPES_PYTHON) recipes/tools/build.py support-matrix --check
 
 recipes-validate: build-router vllm-sr-install-cli ## Validate every recipe with every style it supports, with the CLI and the Router
 	@$(LOG_TARGET)

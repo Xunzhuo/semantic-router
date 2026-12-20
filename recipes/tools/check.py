@@ -9,6 +9,7 @@ make recipes-validate, and recipe conformance on the bundles build.py writes.
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -182,6 +183,34 @@ def _harnesses(tree: compose.Recipes) -> list[str]:
     for hid, harness in tree.harnesses.items():
         if not harness.get("connect") and not harness.get("manual"):
             out.append(f"harnesses/{hid}: needs connect or manual")
+        for check, entry in ((harness.get("support") or {}).get("checks") or {}).items():
+            where = f"harnesses/{hid}: support check {check}"
+            evidence = entry.get("evidence") or {}
+            if entry.get("status") == "done":
+                missing = [k for k in ("test", "docs", "versions") if not evidence.get(k)]
+                if missing:
+                    out.append(f"{where} is done without evidence: {', '.join(missing)}")
+            elif entry.get("status") == "not-applicable" and not entry.get("note"):
+                out.append(f"{where} is not applicable without a note saying why")
+    return out
+
+
+def evidence_problems(tree: compose.Recipes) -> list[str]:
+    """Whether the evidence of each done check exists in this tree: the test's file, and the docs page its link names.
+    The evidence comes from several branches, so this runs once they are together."""
+    out = []
+    docs = compose.RECIPES_ROOT.parent / "website" / "docs"
+    for hid, harness in tree.harnesses.items():
+        for check, entry in ((harness.get("support") or {}).get("checks") or {}).items():
+            evidence = entry.get("evidence") or {}
+            if entry.get("status") != "done":
+                continue
+            test = str(evidence.get("test", "")).split("::", 1)[0]
+            if test and not (compose.RECIPES_ROOT.parent / test).is_file():
+                out.append(f"harnesses/{hid}: support check {check}: no test file {test}")
+            page = re.match(r"^https://vllm-sr\.ai/docs/([^#?]+)", str(evidence.get("docs", "")))
+            if page and not any((docs / f"{page.group(1).rstrip('/')}{ext}").is_file() for ext in (".md", ".mdx")):
+                out.append(f"harnesses/{hid}: support check {check}: no docs page {page.group(1)}")
     return out
 
 
@@ -212,7 +241,11 @@ def _leaks(root: Path) -> list[str]:
 
 
 def main() -> int:
-    found = problems(compose.default())
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--evidence", action="store_true", help="also check that every done check's test and docs page exist")
+    args = parser.parse_args()
+    tree = compose.default()
+    found = problems(tree) + (evidence_problems(tree) if args.evidence else [])
     for problem in found:
         print(problem, file=sys.stderr)
     if found:

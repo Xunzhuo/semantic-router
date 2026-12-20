@@ -20,6 +20,7 @@ The one vocabulary every other file draws from.
 | `platforms` | Where a decision model runs, with the `vllm-sr serve --platform` value and the Router's device: `cpu`, `amd` (`rocm`), `nvidia` (`cuda`) |
 | `hardware` | Hardware ids, `cpu` and the GPUs from [vLLM recipes](https://github.com/vllm-project/recipes)' taxonomy, each with its platform |
 | `router_harnesses` | The harness ids the Router's agent signal recognizes |
+| `support_layers`, `support_checks`, `support_statuses` | The harness support contract: its twelve checks in four layers |
 | `protocols` | `chat` (OpenAI Chat Completions), `responses` (OpenAI Responses), `messages` (Anthropic Messages) |
 | `question_types`, `modalities`, `verification` | System One's question types and inputs, and a platform's verification state |
 
@@ -242,9 +243,28 @@ router:                                  # what it needs from the Router
 A harness that `vllm-sr connect` can't configure has `manual` steps instead of `connect`. `vllm-sr connect`'s
 configuration check reads `router`, and the composer writes configs that satisfy it for every harness.
 
+`support` declares the harness support contract, every one of `taxonomy.yaml`'s `support_checks`:
+
+```yaml
+support:
+  checks:
+    connect:
+      status: done                       # done, open or not-applicable
+      evidence:
+        test: src/vllm-sr/tests/test_connect_command.py::test_codex_profile_holds_the_provider_and_undo_restores_the_old_one
+        docs: https://vllm-sr.ai/docs/installation/agent-harness#claude-code-and-codex-cli
+        versions: [Codex CLI 0.166.0]
+    subagents: {status: not-applicable, note: Pi runs no subagents.}
+```
+
+A `done` check names its test (a repository path, with `::` and the test's name), a docs anchor and the versions
+tested; a `not-applicable` one says why. A harness is **Supported** when every check is done or not applicable, and
+in **Preview** when `connect` and `identity` are done (`Recipes.support_level`); below Preview the site doesn't list
+it. `build.py support-matrix` writes the docs' support table from these files.
+
 ## What the tools generate
 
-Nothing generated is committed but `recipe.dsl` and the judgment sets' samples.
+Nothing generated is committed but `recipe.dsl`, the judgment sets' samples and the docs' support table.
 
 | Command | Output |
 | --- | --- |
@@ -253,6 +273,7 @@ Nothing generated is committed but `recipe.dsl` and the judgment sets' samples.
 | `build.py index --out FILE` | Everything the site reads: the taxonomy, every layer, each recipe's card text and changelog, the facts |
 | `build.py dsl [--check]` | Each `recipe.dsl`, or a check that they're current |
 | `build.py bundles [--out DIR]` | One five-file bundle per recipe (`config.yaml`, `metadata.yaml`, `recipe.dsl`, `probes.yaml`, `README.md`) for recipe conformance, under `.agent-harness/recipes/bundles` |
+| `build.py support-matrix [--check]` | The docs' harness support table, `website/docs/installation/_harness-support-matrix.md` |
 | `build.py record SET --url URL --model ID --platform P` | A judgment set's sample, from a running Engine |
 
 `check.py` validates every file against its schema and checks the cross-references (levels, slots, styles, decision

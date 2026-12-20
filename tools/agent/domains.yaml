@@ -648,7 +648,7 @@ domains:
       - config/catalog/resources/**
       - tools/make/recipes.mk
     checks: [make recipes-check, make recipes-validate]
-    verify: [make recipe-conformance-live-cpu-all]
+    verify: [make recipes-bundles recipe-conformance-live-cpu-all]
     verifications: [recipe-conformance]
 
   # The model, pins and thresholds the built-in signals use by default decide

@@ -56,6 +56,9 @@ own check), and runs each recipe's probes on CPU with its validated decision mod
 
 - `router_id` is the Router's id for it (`taxonomy.router_harnesses`), or `null` when the Router doesn't recognize it.
 - Give `connect` commands only for a target `vllm-sr connect` has; otherwise give `manual` steps.
+- Declare every support check. Mark one `done` only with its evidence: the test that proves it, the docs anchor that
+  describes it and the versions tested. Then run `python3 recipes/tools/build.py support-matrix` and
+  `python3 recipes/tools/check.py --evidence`.
 
 ## What never goes in
 

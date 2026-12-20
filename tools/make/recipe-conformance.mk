@@ -55,7 +55,7 @@ recipe-conformance-eval: ## Evaluate one active recipe router (set RECIPE_CONFOR
 		--recipe "$(RECIPE_CONFORMANCE_RECIPE)" \
 		--router-url "$(RECIPE_CONFORMANCE_ROUTER_URL)"
 
-recipe-conformance-live-cpu: recipes-bundles ## Build once and run live CPU probes (set RECIPE_CONFORMANCE_RECIPES; RECIPE_CONFORMANCE_PROBE_SHARD=INDEX/COUNT for one probe shard)
+recipe-conformance-live-cpu: ## Build once and run live CPU probes (set RECIPE_CONFORMANCE_RECIPES; RECIPE_CONFORMANCE_PROBE_SHARD=INDEX/COUNT for one probe shard)
 	@$(LOG_TARGET)
 	@if [ -z "$(RECIPE_CONFORMANCE_RECIPES)" ]; then \
 		echo "RECIPE_CONFORMANCE_RECIPES is required"; \
@@ -71,7 +71,7 @@ recipe-conformance-live-cpu: recipes-bundles ## Build once and run live CPU prob
 		REPORT_ROOT="$(RECIPE_CONFORMANCE_REPORT_DIR)" \
 		bash e2e/testing/run_recipe_conformance.sh
 
-recipe-conformance-live-cpu-all: recipes-bundles ## Build once and run every CPU-compatible live source
+recipe-conformance-live-cpu-all: ## Build once and run every CPU-compatible live source (make recipes-bundles first for the recipes tree)
 	@$(MAKE) vllm-sr-router-build vllm-sr-envoy-build
 	@set -e; sources="$$(mktemp)"; trap 'rm -f "$$sources"' EXIT; \
 	$(RECIPE_CONFORMANCE_PYTHON) tools/calibration/recipe/recipe_conformance.py sources --format pipe > "$$sources"; \

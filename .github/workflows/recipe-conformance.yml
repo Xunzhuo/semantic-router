@@ -131,6 +131,10 @@ jobs:
           cpu_threads="$(nproc)"
           printf 'VLLM_SRUN_CPU_THREADS=%s\n' "$cpu_threads" >> "$GITHUB_ENV"
           printf 'Serial long-context worker threads: %s\n' "$cpu_threads"
+      - name: Compose the recipes tree's bundles
+        if: matrix.source == 'recipes'
+        run: python recipes/tools/build.py bundles
+
       - name: Run maintained recipe probes
         env:
           RECIPE_CONFORMANCE_RECIPES: ${{ matrix.recipes }}
