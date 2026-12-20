@@ -1,0 +1,16 @@
+# How Codex CLI connects to a Router. See recipes/SCHEMA.md.
+schema: vllm-sr/harness/v1
+id: codex
+router_id: codex
+title: Codex CLI
+vendor: OpenAI
+homepage: https://github.com/openai/codex
+protocol: responses
+identity: The session in session-id; a thread's calls name it in thread-id, and a subagent's thread differs.
+connect:
+  command: vllm-sr connect codex --check
+  undo: vllm-sr connect codex --undo
+  launch: vllm-sr connect codex --launch
+  then: codex --profile vllm-sr
+docs: https://vllm-sr.ai/docs/installation/agent-harness#claude-code-and-codex-cli
+verified_with: [Codex CLI 0.166.0]

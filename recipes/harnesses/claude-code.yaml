@@ -1,0 +1,15 @@
+# How Claude Code connects to a Router. See recipes/SCHEMA.md.
+schema: vllm-sr/harness/v1
+id: claude-code
+router_id: claude_code
+title: Claude Code
+vendor: Anthropic
+homepage: https://claude.com/product/claude-code
+protocol: messages
+identity: The session in x-claude-code-session-id; a subagent's calls add x-claude-code-agent-id.
+connect:
+  command: vllm-sr connect claude-code --check
+  undo: vllm-sr connect claude-code --undo
+  launch: vllm-sr connect claude-code --launch
+docs: https://vllm-sr.ai/docs/installation/agent-harness#claude-code-and-codex-cli
+verified_with: [Claude Code 2.1.322, Claude Code 2.1.317]

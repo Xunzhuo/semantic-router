@@ -1,0 +1,16 @@
+# How the Pi coding agent connects to a Router. The Router reads Pi's session from the provider connect writes, but
+# has no agent-signal id for it. See recipes/SCHEMA.md.
+schema: vllm-sr/harness/v1
+id: pi
+router_id: null
+title: Pi
+vendor: Earendil
+homepage: https://github.com/earendil-works/pi
+protocol: chat
+identity: The session in x-session-id, which the provider connect writes has Pi send; no agent id.
+connect:
+  command: vllm-sr connect pi --check
+  undo: vllm-sr connect pi --undo
+  then: pi --provider vllm-sr --model vllm-sr/auto
+docs: https://vllm-sr.ai/docs/installation/agent-harness#pi
+verified_with: [Pi 1.5.2]
