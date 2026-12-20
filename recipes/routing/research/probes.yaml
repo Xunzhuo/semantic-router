@@ -310,7 +310,7 @@ decisions:
   - id: plan
     messages:
     - role: user
-      content: Plan the reading list for next week's journal club.
+      content: Plan the order of sections for our workshop paper.
     tools:
     - type: function
       function:
