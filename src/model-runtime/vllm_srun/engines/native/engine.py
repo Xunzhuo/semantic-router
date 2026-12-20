@@ -55,7 +55,7 @@ from .models.gated_lora import Gate, attach_gated
 from .models.lora import attach, fold_scaling
 from .models.packed import Packed, packed_unavailable
 from .models.qwen3_5 import Qwen3_5Backbone, noncausal_masks, rope_index
-from .models.qwen3_5_decode import greedy, greedy_embeds, pad_batch
+from .models.qwen3_5_decode import greedy, greedy_embeds, pad_batch, speculate_embeds
 from .models.tree import Tree
 from .reduced import REDUCED_AUTOCAST, linear_bytes, reduced_view, unavailable
 from .weights import (
@@ -990,10 +990,15 @@ class NativeEngineModel(EngineModel):
         pad_token_id: int,
         probs: list[list[float]] | None = None,
         gathered: list[torch.Tensor] | None = None,
+        draft: Callable[[torch.Tensor], Sequence[int]] | None = None,
     ) -> list[list[int]]:
         """Greedy tokens after unpadded image prompts (Sky-1's text point readout): the vision tower's features in
         place of the placeholders, then the LM head. With ``gathered``, the prefill's final hidden states at
-        ``batch.gather`` are appended to it (``[B, G, hidden]``), so one prefill serves readouts and decoding."""
+        ``batch.gather`` are appended to it (``[B, G, hidden]``), so one prefill serves readouts and decoding. With
+        ``draft`` (one prompt; it reads those hidden states), the tokens are checked from its guess instead of decoded
+        one by one, and are the same tokens."""
+        if draft is not None and gathered is None:
+            raise ValueError("a draft reads the gathered hidden states")
         weight = self.lm_head
         backbone = self.backbone
         if (
@@ -1016,6 +1021,20 @@ class NativeEngineModel(EngineModel):
                 embeds = backbone.embed(
                     batch.input_ids.to(self.device), (features, images.token_id)
                 )
+                if draft is not None and gathered is not None:
+                    return speculate_embeds(
+                        backbone,
+                        weight,
+                        embeds,
+                        positions.to(self.device),
+                        max_new_tokens,
+                        eos_token_id,
+                        pad_token_id,
+                        gather=batch.gather,
+                        gathered=gathered,
+                        draft=draft,
+                        probs=probs,
+                    )
                 return greedy_embeds(
                     backbone,
                     weight,

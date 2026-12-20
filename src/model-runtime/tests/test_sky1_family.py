@@ -284,6 +284,7 @@ def test_the_request_renders_as_training_rendered_it(sky1_client, png_url):
         ({"questions": [{"name": "state"}, {"name": "state"}]}, 400, "asked twice"),
         ({"questions": [{"name": "target"}]}, 400, "supplies this question's options"),
         ({"options": {"one_pass": "yes"}}, 400, "options.one_pass must be a boolean"),
+        ({"options": {"speculate": 1}}, 400, "options.speculate must be a boolean"),
     ],
 )
 def test_malformed_requests_are_refused(sky1_client, png_url, change, status, message):
@@ -840,3 +841,150 @@ def test_one_pass_reads_every_answer_from_the_written_points_prefill(sky1_client
     assert one_calls[0][1:] == two_calls[1][1:] and len(one_calls[0][1][0]) > 0  # the same tokens and probabilities
     assert set(one) == {"state", "action", "target", "point"}
     assert _same_answers(one, two, 1e-4), (one, two)
+
+
+def _text_prompt(backbone, length=5):
+    import torch
+
+    from vllm_srun.engines.native.models.qwen3_5_decode import rotary_positions
+
+    table = backbone.embed_tokens.weight
+    ids = torch.arange(11, 11 + length, device=table.device)[None]
+    mask = torch.ones_like(ids)
+    return ids, mask, rotary_positions(mask)
+
+
+def _lm_head(backbone, seed=0):
+    import torch
+
+    table = backbone.embed_tokens.weight
+    torch.manual_seed(seed)
+    return torch.randn(table.shape[0], table.shape[1], dtype=table.dtype, device=table.device)
+
+
+def test_extending_a_prefill_follows_its_steps(sky1_client):
+    # several tokens in one forward after a cached prompt: what one-token steps compute, and the cache is left as it was
+    import torch
+
+    from vllm_srun.engines.native.models.qwen3_5_decode import extend, prefill, step
+
+    runtime, _ = sky1_client
+    backbone = runtime.lookup(None).model.engine_model.backbone
+    ids, mask, _ = _text_prompt(backbone)
+    tokens = [21, 22, 23]
+    with torch.inference_mode():
+        _, past = prefill(backbone, ids, mask)
+        before = [tuple(t.clone() for t in layer) for layer in past]
+        together = extend(backbone, torch.tensor([tokens], device=ids.device), past, ids.shape[1], ids.shape[1])
+        stepped, cache, keys = [], past, mask
+        for offset, token in enumerate(tokens):
+            keys = torch.cat([keys, torch.ones_like(keys[:, :1])], dim=1)
+            position = torch.tensor([ids.shape[1] + offset], device=ids.device)
+            hidden, cache = step(backbone, torch.tensor([token], device=ids.device), cache, position, keys)
+            stepped.append(hidden[0, -1])
+    torch.testing.assert_close(together[0], torch.stack(stepped), rtol=1e-3, atol=1e-3)
+    assert all(torch.equal(a, b) for old, new in zip(before, past) for a, b in zip(old, new))
+
+
+def test_a_draft_is_kept_only_where_greedy_decoding_agrees(sky1_client, monkeypatch):
+    # options.speculate's decode: whatever the draft, the tokens greedy decoding writes; a right draft costs one
+    # forward, each wrong token one more, and a near tie hands the decode to today's steps
+    import torch
+
+    from vllm_srun.engines.native.models import qwen3_5_decode as decode
+
+    runtime, _ = sky1_client
+    backbone = runtime.lookup(None).model.engine_model.backbone
+    weight = _lm_head(backbone)
+    ids, _, positions = _text_prompt(backbone)
+    gather = torch.tensor([[1, 3]], device=ids.device)
+    forwards = []
+    real_extend = decode.extend
+
+    def counted(*args, **kwargs):
+        forwards.append(args[1].shape[1])
+        return real_extend(*args, **kwargs)
+
+    monkeypatch.setattr(decode, "extend", counted)
+
+    def speculate(guess, *, limit=6, eos=None, margin=decode.SPEC_MARGIN):
+        probs, gathered = [[]], []
+        forwards.clear()
+        with torch.inference_mode():
+            tokens = decode.speculate_embeds(
+                backbone, weight, backbone.embed_tokens(ids), positions, limit, eos, 0,
+                gather=gather, gathered=gathered, draft=lambda _: guess, probs=probs, margin=margin,
+            )
+        assert gathered[0].shape == (1, 2, backbone.embed_tokens.weight.shape[1])
+        return tokens[0], probs[0], len(forwards)
+
+    with torch.inference_mode():
+        want_probs = [[]]
+        want = decode.greedy_embeds(backbone, weight, backbone.embed_tokens(ids), positions, 6, None, 0, probs=want_probs)[0]
+    assert len(want) == 6
+    right, right_probs, right_forwards = speculate(want)
+    assert right == want and right_forwards == 1
+    assert all(abs(a - b) < 1e-3 for a, b in zip(right_probs, want_probs[0]))
+    vocab = weight.shape[0]
+    wrong = [*want]
+    wrong[1], wrong[3] = (wrong[1] + 1) % vocab, (wrong[3] + 1) % vocab
+    got, _, wrong_forwards = speculate(wrong)
+    assert got == want and wrong_forwards == 3
+    assert speculate([])[0] == want
+    assert speculate(want, margin=1e9)[:2] == (want, want_probs[0])  # every call a near tie: today's steps
+    with torch.inference_mode():
+        until = decode.greedy_embeds(backbone, weight, backbone.embed_tokens(ids), positions, 6, want[2], 0)[0]
+    assert speculate(want, eos=want[2])[0] == until
+    assert speculate(want, limit=3)[0] == want[:3]
+
+
+def test_the_bins_draft_is_the_point_between_the_best_bins_centres():
+    import torch
+
+    from vllm_srun.families.sky1.readout import bin_value
+
+    logits = torch.full((250,), -20.0)
+    logits[132] = 5.0
+    assert bin_value(logits, 250) == 530  # bin 132 of 4 on the 0-1000 grid: its centre
+    logits[133] = 5.0
+    assert bin_value(logits, 250) == 532  # halfway to its neighbour's centre
+    assert bin_value(torch.tensor([9.0, -9.0, -9.0, -9.0]), 4) == 125
+
+
+def test_speculation_writes_the_one_pass_point(sky1_client, png_url):
+    # options.speculate: the decode checks the bins' guess, and the answers are the one-pass answers
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    engine = model.engine_model
+    generate = engine.generate_images
+    drafts = []
+
+    def generate_images(batch, **kwargs):
+        drafts.append(kwargs.get("draft"))
+        return generate(batch, **kwargs)
+
+    def answers(**options):
+        body = sky1(_step(png_url(400, 300, 1), options=options))
+        plan = model.plan_surface("decisions", SurfaceRequest("decisions", body, None, False, 0.0))
+        assert plan.items[0].one_pass  # speculation reads the one prefill's readouts
+        return model.finish_surface(plan, model.run(plan.items))["answers"]
+
+    saved = (model.point_text, model.xy_ids, model.head, model.head2, engine.lm_head)
+    model.point_text = {"marker": "\nxy:", "max_new_tokens": 12}
+    model.xy_ids = model.tokenizer.encode("\nxy:", add_special_tokens=False).ids
+    model.head = model.head2 = None
+    engine.lm_head = _lm_head(engine.backbone)
+    guess = model.tokenizer.encode(" 530, 742\n", add_special_tokens=False).ids
+    model._draft = lambda item: (lambda gathered: guess)
+    engine.generate_images = generate_images
+    try:
+        one = answers(one_pass=True)
+        spec = answers(speculate=True)
+    finally:
+        model.point_text, model.xy_ids, model.head, model.head2, engine.lm_head = saved
+        del engine.generate_images, model._draft
+    assert drafts[0] is None and callable(drafts[1])
+    assert _same_answers(spec, one, 1e-4), (spec, one)

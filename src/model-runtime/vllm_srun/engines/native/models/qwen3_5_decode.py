@@ -13,7 +13,7 @@ the batch has none. The LM head runs in the weight's dtype and the arg-max in FP
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import cast
 
 import torch
@@ -23,6 +23,9 @@ from .common import causal_mask
 from .qwen3_5 import Qwen3_5Backbone, Qwen3_5Layer
 
 LayerState = tuple[torch.Tensor, torch.Tensor]
+# A draft token checked by one forward is trusted only when its arg-max leads by this many logits: closer calls are
+# where one forward over several tokens and today's one-token steps may round apart, so the steps decide them.
+SPEC_MARGIN = 0.5
 
 
 def rotary_positions(attention_mask: torch.Tensor) -> torch.Tensor:
@@ -258,3 +261,111 @@ def _decode(
         hidden, past = step(backbone, feed, past, cursor, mask)
         cursor = cursor + 1
     return chosen
+
+
+
+def extend(
+    backbone: Qwen3_5Backbone,
+    token_ids: torch.Tensor,
+    past: list[LayerState],
+    cached: int,
+    start: int,
+) -> torch.Tensor:
+    """The final-norm hidden states ``[1, k, hidden]`` of ``token_ids`` ``[1, k]`` after a cached unpadded prompt of
+    ``cached`` tokens whose next text position is ``start``. Each token attends to the whole prompt and to the tokens
+    before it. The cache passed in is left as it was, so drafts can be checked again from the same prompt."""
+    k = token_ids.shape[1]
+    hidden = backbone.embed_tokens(token_ids)
+    device = hidden.device
+    positions = torch.arange(start, start + k, device=device).view(1, 1, k).expand(3, 1, k)
+    rotary = backbone.rotary_emb(hidden, positions)
+    query = torch.arange(k, device=device)[:, None]
+    keys = torch.arange(cached + k, device=device)[None, :]
+    mask = (keys <= cached + query)[None, None]
+    out, _ = _layers(backbone, hidden, rotary, mask, None, past)
+    return out
+
+
+def speculate_embeds(
+    backbone: Qwen3_5Backbone,
+    weight: torch.Tensor,
+    embeds: torch.Tensor,
+    positions: torch.Tensor,
+    max_new_tokens: int,
+    eos_token_id: int | None,
+    pad_token_id: int,
+    *,
+    gather: torch.Tensor,
+    gathered: list[torch.Tensor],
+    draft: Callable[[torch.Tensor], Sequence[int]],
+    probs: list[list[float]] | None = None,
+    margin: float = SPEC_MARGIN,
+) -> list[list[int]]:
+    """``greedy_embeds``' tokens for one unpadded prompt, checked from a draft instead of decoded one by one.
+
+    The prefill gathers its readouts at ``gather`` (appended to ``gathered``), and ``draft`` turns them into the tokens
+    it expects. Each round is one forward over the tokens so far from the prefill's cache: a token is kept while it is
+    the arg-max after the ones before it, the first that is not becomes the arg-max, and the draft goes on after it.
+    A near tie anywhere (under ``margin``) hands the decode to today's steps, from the same prefill."""
+    if embeds.shape[0] != 1:
+        raise ValueError("a draft is checked for one prompt at a time")
+    length = embeds.shape[1]
+    mask = torch.ones((1, length), dtype=torch.long, device=embeds.device)
+    rotary = backbone.rotary_emb(embeds, positions)
+    hidden, past = _layers(backbone, embeds, rotary, causal_mask(mask, length), None, None)
+    rows = torch.arange(1, device=hidden.device)
+    gathered.append(hidden[rows[:, None], gather.to(hidden.device)])
+    if max_new_tokens < 1:
+        return [[]]
+    cursor = positions.amax(dim=(0, 2)) + 1
+    first = logits_of(hidden, weight)[0]
+    proposal = [int(t) for t in draft(gathered[-1])][:max_new_tokens]
+    checked = _check(backbone, weight, past, length, int(cursor[0]), first, proposal, max_new_tokens, eos_token_id, margin)
+    if checked is None:
+        return _decode(
+            backbone, weight, hidden, past, cursor, mask, max_new_tokens, eos_token_id, pad_token_id, probs=probs
+        )
+    tokens, chosen = checked
+    if probs is not None:
+        probs[0].extend(chosen)
+    return [tokens]
+
+
+def _check(
+    backbone: Qwen3_5Backbone,
+    weight: torch.Tensor,
+    past: list[LayerState],
+    cached: int,
+    start: int,
+    first: torch.Tensor,
+    proposal: list[int],
+    limit: int,
+    eos_token_id: int | None,
+    margin: float,
+) -> tuple[list[int], list[float]] | None:
+    """The rounds: (the tokens greedy decoding writes, without the end token, and each one's probability), or None at
+    a near tie. Every round fixes at least one more position, so there are at most ``limit`` + 1."""
+    seq = list(proposal)
+    for _ in range(limit + 1):
+        rows = [first]
+        if seq:
+            hidden = extend(backbone, torch.tensor([seq], device=first.device), past, cached, start)
+            rows += list(F.linear(hidden[0].to(weight.dtype), weight).float())
+        kept: list[int] = []
+        chosen: list[float] = []
+        for index, row in enumerate(rows):
+            if index == limit:
+                return kept, chosen
+            top = torch.topk(row, 2)
+            if float(top.values[0] - top.values[1]) < margin:
+                return None
+            best = int(top.indices[0])
+            if eos_token_id is not None and best == eos_token_id:
+                return kept, chosen
+            if index < len(seq) and seq[index] == best:
+                kept.append(best)
+                chosen.append(float(torch.softmax(row, dim=-1)[best]))
+                continue
+            seq = [*seq[:index], best, *seq[index + 1 :]][:limit]
+            break
+    return None

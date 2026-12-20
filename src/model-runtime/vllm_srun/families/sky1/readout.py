@@ -145,6 +145,17 @@ def bins_answer(logits: torch.Tensor, n: int, *, top: int = 3) -> dict[str, Any]
     }
 
 
+def bin_value(logits: torch.Tensor, n: int) -> int:
+    """A bins question's point on the 0-1000 grid as a whole number: the centres of the best bin and its neighbours,
+    weighted by their probabilities (where a point written after the same readouts lands, most of the time)."""
+    p = F.softmax(logits[:n].float(), -1)
+    best = int(torch.argmax(p))
+    lo, hi = max(0, best - 1), min(n, best + 2)
+    weights = p[lo:hi]
+    centres = (torch.arange(lo, hi, device=p.device, dtype=torch.float32) + 0.5) * GRID / n
+    return round(float((weights * centres).sum() / weights.sum()))
+
+
 _TEXT_POINT = re.compile(r"^\s*(\d{1,4})\s*,\s*(\d{1,4})")
 
 

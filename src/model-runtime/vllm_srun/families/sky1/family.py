@@ -25,6 +25,7 @@ import hashlib
 import os
 import time
 from dataclasses import dataclass, field
+from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -64,6 +65,7 @@ from . import package as pkg
 from .readout import (
     PointHead,
     PointHeadV2,
+    bin_value,
     bins_answer,
     code_answer,
     load_point_head,
@@ -81,6 +83,7 @@ __all__ = ["Sky1Family", "Sky1Model"]
 VISION_TOWER = "vision"
 COLON = ":"
 ONE_PASS_ENV = "VLLM_SRUN_SKY1_ONE_PASS"
+SPECULATE_ENV = "VLLM_SRUN_SKY1_SPECULATE"
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,7 @@ class Sky1Item:
     size: tuple[int, int]
     cache_key: str | None = None
     one_pass: bool = False
+    speculate: bool = False
 
 
 @dataclass
@@ -351,11 +355,14 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         start = ids.index(self.image_token)
         merge = self.settings.merge_size
         grid = (image.grid[1] // merge, image.grid[2] // merge)
-        one_pass = one_pass_of(body)
+        speculate = flag_of(body, "speculate", SPECULATE_ENV)
+        one_pass = speculate or flag_of(body, "one_pass", ONE_PASS_ENV)  # the draft reads that one prefill's readouts
         # a one-pass answer may differ from the two passes' in the readouts' last bits: its own cache entries
-        keyed: list[Any] = [ids, image.digest, "one-pass"] if one_pass else [ids, image.digest]
+        keyed: list[Any] = [ids, image.digest]
+        keyed += ["one-pass"] if one_pass else []
+        keyed += ["speculate"] if speculate else []
         key = hashlib.sha256(canonical_json(keyed).encode()).hexdigest()
-        item = Sky1Item(ids, image, anchors, start, questions, grid, size, key, one_pass)
+        item = Sky1Item(ids, image, anchors, start, questions, grid, size, key, one_pass, speculate)
         return SurfacePlan(
             surface, [item], len(ids), state=Sky1Plan(questions, request.received)
         )
@@ -444,7 +451,8 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         written: TextPoint | None = None
         if writes and item.one_pass:
             gathered: list[torch.Tensor] = []
-            written = self._point_text(item, features, gather=positions, gathered=gathered)
+            draft = self._draft(item) if item.speculate else None
+            written = self._point_text(item, features, gather=positions, gathered=gathered, draft=draft)
             hidden = gathered[0][0]
         else:
             output = engine.forward(
@@ -487,6 +495,24 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
                     values[question.name] = logits[index].cpu()
         return values
 
+    def _draft(self, item: Sky1Item) -> Callable[[torch.Tensor], list[int]] | None:
+        """The point as the bins read it, " x, y" and the line's end, for the decode to check rather than write token
+        by token (options.speculate); only where point_x and point_y are asked, as the card's point request asks."""
+        names = [q.name for q in item.questions]
+        if "point_x" not in names or "point_y" not in names:
+            return None
+        ix, iy = names.index("point_x"), names.index("point_y")
+        nx, ny = len(item.questions[ix].options), len(item.questions[iy].options)
+
+        def draft(gathered: torch.Tensor) -> list[int]:
+            marks = gathered[0][[ix, iy]]
+            logits = F.linear(marks.to(self.readout.dtype), self.readout).float()
+            x, y = bin_value(logits[0], nx), bin_value(logits[1], ny)
+            ids: list[int] = self.tokenizer.encode(f" {x}, {y}\n", add_special_tokens=False).ids
+            return ids
+
+        return draft
+
     def _writes_point(self, item: Sky1Item) -> bool:
         """The card's two requests (MODEL 10:27): the step request (no bins) takes the head's point, the point
         request (the bins asked before it, as trained) the point the LM head writes."""
@@ -502,6 +528,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         *,
         gather: list[int] | None = None,
         gathered: list[torch.Tensor] | None = None,
+        draft: Callable[[torch.Tensor], list[int]] | None = None,
     ) -> TextPoint | None:
         """The point as the LM head writes it after the answer markers and the text readout's marker (#351):
         " x, y" on the 0-1000 grid within max_new_tokens, with the joint probability of its tokens; None when what
@@ -512,6 +539,8 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         ids = [*item.ids, *self.xy_ids]
         probs: list[list[float]] = [[]]
         extra: dict[str, Any] = {} if gather is None else {"gathered": gathered}
+        if draft is not None:
+            extra["draft"] = draft
         tokens = self.engine_model.generate_images(
             ForwardBatch(
                 input_ids=torch.tensor([ids]),
@@ -580,10 +609,10 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         return out
 
 
-def one_pass_of(body: dict[str, Any]) -> bool:
-    """``options.one_pass`` (the runtime checked it is a boolean), else the operator's ``VLLM_SRUN_SKY1_ONE_PASS``."""
+def flag_of(body: dict[str, Any], option: str, env: str) -> bool:
+    """A request option (the runtime checked it is a boolean), else the operator's default in ``env``."""
     options = body.get("options")
-    asked = options.get("one_pass") if isinstance(options, dict) else None
+    asked = options.get(option) if isinstance(options, dict) else None
     if isinstance(asked, bool):
         return asked
-    return os.environ.get(ONE_PASS_ENV, "").strip() == "1"
+    return os.environ.get(env, "").strip() == "1"

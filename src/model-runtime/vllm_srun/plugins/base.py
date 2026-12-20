@@ -659,10 +659,12 @@ class EngineModel(ABC):
         pad_token_id: int,
         probs: list[list[float]] | None = None,
         gathered: list[torch.Tensor] | None = None,
+        draft: Callable[[torch.Tensor], Sequence[int]] | None = None,
     ) -> list[list[int]]:
         """Greedy new token ids after unpadded image prompts (``ForwardBatch.images``), like ``generate``; with
         ``probs``, each chosen token's probability per row; with ``gathered``, the prefill's final hidden states
-        at ``batch.gather`` (``[B, G, hidden]``) appended to it."""
+        at ``batch.gather`` (``[B, G, hidden]``) appended to it; with ``draft``, the same tokens checked from its guess
+        (read from those hidden states) rather than decoded one by one."""
         raise NotImplementedError(
             f"{type(self).__name__} does not generate after images"
         )
