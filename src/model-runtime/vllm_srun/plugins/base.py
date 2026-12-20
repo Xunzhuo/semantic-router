@@ -658,9 +658,11 @@ class EngineModel(ABC):
         eos_token_id: int | None,
         pad_token_id: int,
         probs: list[list[float]] | None = None,
+        gathered: list[torch.Tensor] | None = None,
     ) -> list[list[int]]:
         """Greedy new token ids after unpadded image prompts (``ForwardBatch.images``), like ``generate``; with
-        ``probs``, each chosen token's probability per row."""
+        ``probs``, each chosen token's probability per row; with ``gathered``, the prefill's final hidden states
+        at ``batch.gather`` (``[B, G, hidden]``) appended to it."""
         raise NotImplementedError(
             f"{type(self).__name__} does not generate after images"
         )

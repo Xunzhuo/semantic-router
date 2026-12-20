@@ -5,7 +5,10 @@ trained with (``api/schemas.py`` reads the schema's wire format into the decisio
 as training did (``render.py``): the system turn, the screenshot, the state and every question with its options
 under answer codes, the generation prompt with thinking off and one answer marker per question. One causal prefill
 pass reads all of them: the code readout at each marker for choice, noul and score questions, and the point head
-over the screenshot's image tokens for point questions. Nothing is generated.
+over the screenshot's image tokens for point questions. Nothing is generated, except a point the package writes
+with the LM head (the text readout): today a second prefill over the prompt and its marker, then a short greedy
+decode; with ``options.one_pass`` (or ``VLLM_SRUN_SKY1_ONE_PASS=1``, the operator's default) that one prefill also
+gives every readout, so a request runs one prefill.
 
 The screenshot is resized as training resized it (PIL bicubic to the factor-32 size within the package's
 ``max_pixels``), so the processor's own resize leaves it as it is, and the Qwen3.5 vision tower reads it. Requests
@@ -19,6 +22,7 @@ import math
 
 import dataclasses
 import hashlib
+import os
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -76,6 +80,7 @@ __all__ = ["Sky1Family", "Sky1Model"]
 
 VISION_TOWER = "vision"
 COLON = ":"
+ONE_PASS_ENV = "VLLM_SRUN_SKY1_ONE_PASS"
 
 
 @dataclass(frozen=True)
@@ -91,6 +96,7 @@ class Sky1Item:
     grid: tuple[int, int]
     size: tuple[int, int]
     cache_key: str | None = None
+    one_pass: bool = False
 
 
 @dataclass
@@ -345,8 +351,11 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         start = ids.index(self.image_token)
         merge = self.settings.merge_size
         grid = (image.grid[1] // merge, image.grid[2] // merge)
-        key = hashlib.sha256(canonical_json([ids, image.digest]).encode()).hexdigest()
-        item = Sky1Item(ids, image, anchors, start, questions, grid, size, key)
+        one_pass = one_pass_of(body)
+        # a one-pass answer may differ from the two passes' in the readouts' last bits: its own cache entries
+        keyed: list[Any] = [ids, image.digest, "one-pass"] if one_pass else [ids, image.digest]
+        key = hashlib.sha256(canonical_json(keyed).encode()).hexdigest()
+        item = Sky1Item(ids, image, anchors, start, questions, grid, size, key, one_pass)
         return SurfacePlan(
             surface, [item], len(ids), state=Sky1Plan(questions, request.received)
         )
@@ -431,34 +440,39 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
         )
         length = len(item.ids)
         positions = [*item.markers, *range(item.image_start, item.image_start + count)]
-        output = engine.forward(
-            ForwardBatch(
-                input_ids=torch.tensor([item.ids]),
-                attention_mask=torch.ones((1, length), dtype=torch.long),
-                gather=torch.tensor([positions]),
-                query=torch.tensor([item.markers[-1]]),
-                lengths=[length],
-                images=ImageInputs(
-                    pixel_values=None,
-                    grids=[item.image.grid],
-                    token_id=self.image_token,
-                    tower=VISION_TOWER,
-                    features=features,
-                ),
+        writes = self._writes_point(item)
+        written: TextPoint | None = None
+        if writes and item.one_pass:
+            gathered: list[torch.Tensor] = []
+            written = self._point_text(item, features, gather=positions, gathered=gathered)
+            hidden = gathered[0][0]
+        else:
+            output = engine.forward(
+                ForwardBatch(
+                    input_ids=torch.tensor([item.ids]),
+                    attention_mask=torch.ones((1, length), dtype=torch.long),
+                    gather=torch.tensor([positions]),
+                    query=torch.tensor([item.markers[-1]]),
+                    lengths=[length],
+                    images=ImageInputs(
+                        pixel_values=None,
+                        grids=[item.image.grid],
+                        token_id=self.image_token,
+                        tower=VISION_TOWER,
+                        features=features,
+                    ),
+                )
             )
-        )
-        hidden = output.gathered[0]
+            hidden = output.gathered[0]
+            if writes:
+                written = self._point_text(item, features)
         marks, image = hidden[: len(item.markers)], hidden[len(item.markers) :]
         values: dict[str, Any] = {}
         with torch.inference_mode():
             logits = F.linear(marks.to(self.readout.dtype), self.readout).float()
-            # the card's two requests (MODEL 10:27): the step request (no bins) takes the head's point, the point
-            # request (the bins asked before it, as trained) the point the LM head writes
-            asks_bins = any(q.type == BINS for q in item.questions)
-            text = self.point_text is not None and (asks_bins or (self.head is None and self.head2 is None))
             for index, question in enumerate(item.questions):
-                if question.type == POINT and text:
-                    values[question.name] = self._point_text(item, features)
+                if question.type == POINT and writes:
+                    values[question.name] = written
                 elif question.type == POINT:
                     if self.head2 is not None:
                         probs, best, offset = self.head2.locate(
@@ -473,20 +487,36 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
                     values[question.name] = logits[index].cpu()
         return values
 
+    def _writes_point(self, item: Sky1Item) -> bool:
+        """The card's two requests (MODEL 10:27): the step request (no bins) takes the head's point, the point
+        request (the bins asked before it, as trained) the point the LM head writes."""
+        if self.point_text is None or not any(q.type == POINT for q in item.questions):
+            return False
+        asks_bins = any(q.type == BINS for q in item.questions)
+        return asks_bins or (self.head is None and self.head2 is None)
+
     def _point_text(
-        self, item: Sky1Item, features: torch.Tensor
+        self,
+        item: Sky1Item,
+        features: torch.Tensor,
+        *,
+        gather: list[int] | None = None,
+        gathered: list[torch.Tensor] | None = None,
     ) -> TextPoint | None:
         """The point as the LM head writes it after the answer markers and the text readout's marker (#351):
         " x, y" on the 0-1000 grid within max_new_tokens, with the joint probability of its tokens; None when what
-        it writes is not a point."""
+        it writes is not a point. With ``gather`` (positions before the marker), the same prefill's hidden states
+        there are appended to ``gathered``: under causal attention they are the readout pass's, so the request
+        needs no other prefill."""
         assert self.point_text is not None
         ids = [*item.ids, *self.xy_ids]
         probs: list[list[float]] = [[]]
+        extra: dict[str, Any] = {} if gather is None else {"gathered": gathered}
         tokens = self.engine_model.generate_images(
             ForwardBatch(
                 input_ids=torch.tensor([ids]),
                 attention_mask=torch.ones((1, len(ids)), dtype=torch.long),
-                gather=torch.tensor([[len(ids) - 1]]),
+                gather=torch.tensor([gather if gather is not None else [len(ids) - 1]]),
                 query=torch.tensor([len(ids) - 1]),
                 lengths=[len(ids)],
                 images=ImageInputs(
@@ -501,6 +531,7 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
             eos_token_id=self.newline,
             pad_token_id=self.pad_id,
             probs=probs,
+            **extra,
         )
         point = text_point(self.tokenizer.decode(tokens[0]))
         if point is None:
@@ -547,3 +578,12 @@ class Sky1Model(LoadedModel[Sky1Item, "dict[str, Any] | None"]):
             else:
                 out[question.name] = code_answer(value, question, self.codes)
         return out
+
+
+def one_pass_of(body: dict[str, Any]) -> bool:
+    """``options.one_pass`` (the runtime checked it is a boolean), else the operator's ``VLLM_SRUN_SKY1_ONE_PASS``."""
+    options = body.get("options")
+    asked = options.get("one_pass") if isinstance(options, dict) else None
+    if isinstance(asked, bool):
+        return asked
+    return os.environ.get(ONE_PASS_ENV, "").strip() == "1"

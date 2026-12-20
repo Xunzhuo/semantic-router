@@ -168,18 +168,30 @@ def greedy_embeds(
     eos_token_id: int | None,
     pad_token_id: int,
     probs: list[list[float]] | None = None,
+    gather: torch.Tensor | None = None,
+    gathered: list[torch.Tensor] | None = None,
 ) -> list[list[int]]:
     """Greedy new tokens after unpadded prompts given as embeddings ``[B, L, hidden]`` (image features in place,
     ``Qwen3_5Backbone.embed``) with their rotary ``positions`` ``[3, B, L]`` (``rope_index``). The new tokens are
-    text: each takes the position one past the prompt's largest, on every axis, as after any image."""
-    if max_new_tokens < 1:
-        return [[] for _ in range(embeds.shape[0])]
+    text: each takes the position one past the prompt's largest, on every axis, as after any image.
+
+    With ``gather`` ``[B, G]``, the prompt's final-norm hidden states at those positions are appended to
+    ``gathered`` as one ``[B, G, hidden]`` tensor: readouts of the same prefill the tokens are decoded from."""
+    if gather is not None and gathered is None:
+        raise ValueError("gather needs a gathered list to append to")
     batch, length = embeds.shape[:2]
+    if max_new_tokens < 1 and gather is None:
+        return [[] for _ in range(batch)]
     mask = torch.ones((batch, length), dtype=torch.long, device=embeds.device)
     rotary = backbone.rotary_emb(embeds, positions)
     hidden, past = _layers(
         backbone, embeds, rotary, causal_mask(mask, length), None, None
     )
+    if gather is not None and gathered is not None:
+        rows = torch.arange(batch, device=hidden.device)
+        gathered.append(hidden[rows[:, None], gather.to(hidden.device)])
+    if max_new_tokens < 1:
+        return [[] for _ in range(batch)]
     cursor = positions.amax(dim=(0, 2)) + 1
     return _decode(
         backbone,

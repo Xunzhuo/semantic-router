@@ -283,6 +283,7 @@ def test_the_request_renders_as_training_rendered_it(sky1_client, png_url):
         ({"questions": [{"name": "nope"}]}, 400, "no question"),
         ({"questions": [{"name": "state"}, {"name": "state"}]}, 400, "asked twice"),
         ({"questions": [{"name": "target"}]}, 400, "supplies this question's options"),
+        ({"options": {"one_pass": "yes"}}, 400, "options.one_pass must be a boolean"),
     ],
 )
 def test_malformed_requests_are_refused(sky1_client, png_url, change, status, message):
@@ -725,3 +726,117 @@ def test_greedy_after_embeddings_matches_greedy_after_token_ids(sky1_client):
             0,
         )
     assert by_ids == by_embeds and len(by_ids[0]) == 6
+
+
+def test_greedy_after_embeddings_can_read_its_prefills_hidden_states(sky1_client):
+    # one prefill for the readouts and the decode: the hidden states it gathers are the readout pass's
+    import torch
+
+    from vllm_srun.engines.native.models.qwen3_5_decode import (
+        greedy_embeds,
+        rotary_positions,
+    )
+
+    runtime, _ = sky1_client
+    backbone = runtime.lookup(None).model.engine_model.backbone
+    table = backbone.embed_tokens.weight
+    torch.manual_seed(0)
+    weight = torch.randn(table.shape[0], table.shape[1], dtype=table.dtype, device=table.device)
+    ids = torch.tensor([[11, 12, 13, 14, 15]], device=table.device)
+    mask = torch.ones_like(ids)
+    gathered: list[torch.Tensor] = []
+    with torch.inference_mode():
+        embeds, positions = backbone.embed_tokens(ids), rotary_positions(mask)
+        alone = greedy_embeds(backbone, weight, embeds, positions, 6, None, 0)
+        with_readouts = greedy_embeds(
+            backbone, weight, embeds, positions, 6, None, 0, gather=torch.tensor([[1, 3]]), gathered=gathered
+        )
+        readout = backbone.forward_embeds(embeds, positions, None, None)[:, [1, 3]]
+        none = greedy_embeds(
+            backbone, weight, embeds, positions, 0, None, 0, gather=torch.tensor([[4]]), gathered=gathered
+        )
+        with pytest.raises(ValueError, match="gathered"):
+            greedy_embeds(backbone, weight, embeds, positions, 1, None, 0, gather=torch.tensor([[1]]))
+    assert with_readouts == alone and none == [[]]
+    torch.testing.assert_close(gathered[0], readout, rtol=1e-4, atol=1e-4)
+    assert gathered[1].shape == (1, 1, table.shape[1])
+
+
+def test_one_pass_is_asked_per_request_or_by_the_operator(sky1_client, png_url, monkeypatch):
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+
+    def item(**options):
+        body = sky1(_step(png_url(64, 64, 3), **({"options": options} if options else {})))
+        return model.plan_surface("decisions", SurfaceRequest("decisions", body, None, False, 0.0)).items[0]
+
+    monkeypatch.delenv("VLLM_SRUN_SKY1_ONE_PASS", raising=False)
+    two, one = item(), item(one_pass=True)
+    assert not two.one_pass and one.one_pass and one.cache_key != two.cache_key
+    monkeypatch.setenv("VLLM_SRUN_SKY1_ONE_PASS", "1")
+    assert item().one_pass and item().cache_key == one.cache_key
+    assert not item(one_pass=False).one_pass and item(one_pass=False).cache_key == two.cache_key
+
+
+def _same_answers(one, two, tolerance):
+    if isinstance(one, float) and isinstance(two, float):
+        return abs(one - two) <= tolerance
+    if isinstance(one, dict) and isinstance(two, dict):
+        return one.keys() == two.keys() and all(_same_answers(one[k], two[k], tolerance) for k in one)
+    if isinstance(one, list) and isinstance(two, list):
+        return len(one) == len(two) and all(_same_answers(a, b, tolerance) for a, b in zip(one, two))
+    return bool(one == two)
+
+
+def test_one_pass_reads_every_answer_from_the_written_points_prefill(sky1_client, png_url):
+    # options.one_pass: the prompt plus "\nxy:" is prefilled once, the readouts are read at its answer markers and
+    # image tokens and the point is decoded from its cache; the answers are the readout pass's plus the second
+    # prefill's, and only one prefill runs
+    import torch
+
+    from vllm_srun.api.schemas import sky1
+    from vllm_srun.plugins.base import SurfaceRequest
+
+    runtime, _ = sky1_client
+    model = runtime.lookup(None).model
+    engine = model.engine_model
+    table = engine.backbone.embed_tokens.weight
+    generate, forward = engine.generate_images, engine.forward
+    seen: list[tuple] = []
+
+    def generate_images(batch, **kwargs):
+        tokens = generate(batch, **kwargs)
+        seen.append(("generate", tokens, [list(p) for p in kwargs["probs"]]))
+        return tokens
+
+    def counted_forward(batch):
+        seen.append(("forward",))
+        return forward(batch)
+
+    def answers(one_pass):
+        body = sky1(_step(png_url(400, 300, 1), options={"one_pass": one_pass}))
+        plan = model.plan_surface("decisions", SurfaceRequest("decisions", body, None, False, 0.0))
+        return model.finish_surface(plan, model.run(plan.items))["answers"]
+
+    saved = (model.point_text, model.xy_ids, model.head, model.head2, engine.lm_head)
+    torch.manual_seed(0)
+    model.point_text = {"marker": "\nxy:", "max_new_tokens": 12}
+    model.xy_ids = model.tokenizer.encode("\nxy:", add_special_tokens=False).ids
+    model.head = model.head2 = None  # a package that answers points only as text
+    engine.lm_head = torch.randn(table.shape[0], table.shape[1], dtype=table.dtype, device=table.device)
+    engine.generate_images, engine.forward = generate_images, counted_forward
+    try:
+        two = answers(False)
+        two_calls, seen[:] = list(seen), []
+        one = answers(True)
+        one_calls = list(seen)
+    finally:
+        model.point_text, model.xy_ids, model.head, model.head2, engine.lm_head = saved
+        del engine.generate_images, engine.forward
+    assert [c[0] for c in two_calls] == ["forward", "generate"] and [c[0] for c in one_calls] == ["generate"]
+    assert one_calls[0][1:] == two_calls[1][1:] and len(one_calls[0][1][0]) > 0  # the same tokens and probabilities
+    assert set(one) == {"state", "action", "target", "point"}
+    assert _same_answers(one, two, 1e-4), (one, two)

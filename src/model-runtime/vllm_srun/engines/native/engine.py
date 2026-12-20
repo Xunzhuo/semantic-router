@@ -989,9 +989,11 @@ class NativeEngineModel(EngineModel):
         eos_token_id: int | None,
         pad_token_id: int,
         probs: list[list[float]] | None = None,
+        gathered: list[torch.Tensor] | None = None,
     ) -> list[list[int]]:
         """Greedy tokens after unpadded image prompts (Sky-1's text point readout): the vision tower's features in
-        place of the placeholders, then the LM head."""
+        place of the placeholders, then the LM head. With ``gathered``, the prefill's final hidden states at
+        ``batch.gather`` are appended to it (``[B, G, hidden]``), so one prefill serves readouts and decoding."""
         weight = self.lm_head
         backbone = self.backbone
         if (
@@ -1023,6 +1025,8 @@ class NativeEngineModel(EngineModel):
                     eos_token_id,
                     pad_token_id,
                     probs=probs,
+                    gather=batch.gather if gathered is not None else None,
+                    gathered=gathered,
                 )
 
         with self._backbone_lock:

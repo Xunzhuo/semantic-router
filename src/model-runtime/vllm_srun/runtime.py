@@ -260,7 +260,7 @@ SURFACE_FIELDS = {
     },
 }
 SURFACE_OPTIONS = {
-    "decisions": {"max_tokens", "long_context"},
+    "decisions": {"max_tokens", "long_context", "one_pass"},
     "classify": {"overflow", "max_tokens", "window", "threshold", "return_tokens"},
     "embeddings": {"overflow", "max_tokens"},
     "rerank": {"overflow", "max_tokens"},
@@ -1363,10 +1363,11 @@ class Runtime:
             raise RuntimeServiceError(
                 "invalid_request", "options.return_meta must be a boolean"
             )
-        if not isinstance(options.get("long_context", False), bool):
-            raise RuntimeServiceError(
-                "invalid_request", "options.long_context must be a boolean"
-            )
+        for flag in ("long_context", "one_pass"):
+            if not isinstance(options.get(flag, False), bool):
+                raise RuntimeServiceError(
+                    "invalid_request", f"options.{flag} must be a boolean"
+                )
         return deadline, return_meta, received
 
     # -- every surface -------------------------------------------------------
