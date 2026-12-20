@@ -391,7 +391,7 @@ def record(tree: compose.Recipes, set_id: str, url: str, model: str, platform: s
     request = urllib.request.Request(f"{url.rstrip('/')}/v1/systemone", data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=900) as response:
         answer = json.load(response)
-    sample = {"model": answer.get("model", model), "platform": platform, "recorded": day, "answers": _rounded(answer["answers"])}
+    sample = {"model": model, "platform": platform, "recorded": day, "answers": _rounded(answer["answers"])}
     if answer.get("spans"):
         sample["spans"] = _rounded(answer["spans"])
     text = path.read_text(encoding="utf-8").split("\nsample:\n", 1)[0].rstrip("\n") + "\n"

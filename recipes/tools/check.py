@@ -23,10 +23,11 @@ import compose  # noqa: E402
 
 ROUTING_FILES = ("recipe.yaml", "recipe.dsl", "probes.yaml", "README.md", "CHANGELOG.md")
 PLATFORM_CLASSES = {"cpu": "cpu", "amd": "rocm", "nvidia": "cuda"}
-# What may never be published: addresses outside documentation and loopback, mail addresses, and credentials.
+# What may never be published: IPv4 addresses but loopback and the wildcard, mail addresses outside the
+# documentation domains (RFC 2606), and credentials.
 LEAKS = {
     "address": re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"),
-    "mail": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+\b"),
+    "mail": re.compile(r"\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9-]+\.[A-Za-z0-9.-]+\b"),
     "credential": re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,})"),
     "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
 }
