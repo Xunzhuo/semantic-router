@@ -5,7 +5,7 @@
     python3 recipes/tools/build.py facts --out FILE      # the decision models with their runtime facts
     python3 recipes/tools/build.py index --out FILE      # everything the site reads, in one JSON file
     python3 recipes/tools/build.py dsl [--check]         # each routing recipe's recipe.dsl, with its defaults
-    python3 recipes/tools/build.py bundles --out DIR     # five-file bundles for recipe conformance
+    python3 recipes/tools/build.py bundles [--out DIR]   # five-file bundles for recipe conformance
     python3 recipes/tools/build.py record SET --url URL --model ID --platform P   # a judgment set's sample answer
 
 Facts come from the sources the Router and the runtime use, read the way the Supported models pages read them
@@ -327,7 +327,7 @@ def dsl(tree: compose.Recipes, sr_dsl: Path, workdir: Path, check: bool) -> int:
 def metadata(recipe: dict[str, Any], style: str) -> dict[str, Any]:
     return {
         "schema_version": "vllm-sr/recipe-metadata/v1",
-        "id": f"{recipe['id']}--{style}",
+        "id": f"{recipe['id']}-{style}",
         "name": f"{recipe['title']} ({style})",
         "version": recipe["version"],
         "description": recipe["summary"],
@@ -341,12 +341,16 @@ def metadata(recipe: dict[str, Any], style: str) -> dict[str, Any]:
 def bundles(
     tree: compose.Recipes, out: Path, sr_dsl: Path, workdir: Path, decision_model: str | None, platform: str | None, all_styles: bool
 ) -> int:
-    """One five-file bundle per recipe and style, in the shape recipe conformance discovers, and their catalog."""
+    """One five-file bundle per recipe and style, in the shape recipe conformance discovers, and their catalog.
+    Conformance reads a bundle's assets by repository path, so the bundles live in the repository."""
+    out = out.resolve()
+    if not out.is_relative_to(REPO):
+        raise compose.RecipeError(f"bundles go under the repository ({REPO}), not {out}")
     catalog = ["# Recipe bundles", "", "Composed by `recipes/tools/build.py bundles`.", ""]
     for rid, recipe in tree.routing.items():
         styles = recipe["packs"]["supported"] if all_styles else [recipe["packs"]["default"]]
         for style in styles:
-            name = f"{rid}--{style}"
+            name = f"{rid}-{style}"
             directory = out / name
             directory.mkdir(parents=True, exist_ok=True)
             config = tree.compose(rid, style, decision_model, platform)
@@ -356,7 +360,8 @@ def bundles(
             (directory / "README.md").write_bytes((tree.root / "routing" / rid / "README.md").read_bytes())
             probes = compose._load(tree.root / "routing" / rid / "probes.yaml")
             probes["name"] = name
-            probes["routing_assets"] = {"yaml": str(directory / "config.yaml"), "dsl": str(directory / "recipe.dsl")}
+            relative = directory.relative_to(REPO).as_posix()
+            probes["routing_assets"] = {"yaml": f"{relative}/config.yaml", "dsl": f"{relative}/recipe.dsl"}
             (directory / "probes.yaml").write_text(yaml.safe_dump(probes, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
             catalog.append(f"- [{name}]({name}/README.md)")
     (out / "README.md").write_text("\n".join(catalog) + "\n", encoding="utf-8")
@@ -408,9 +413,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--sr-dsl", type=Path, default=SR_DSL)
     p.add_argument("--work", type=Path, default=REPO / ".agent-harness" / "recipes" / "dsl")
     p = sub.add_parser("bundles")
-    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--out", type=Path, default=REPO / ".agent-harness" / "recipes" / "bundles")
     p.add_argument("--sr-dsl", type=Path, default=SR_DSL)
-    p.add_argument("--work", type=Path, default=REPO / ".agent-harness" / "recipes" / "bundles")
+    p.add_argument("--work", type=Path, default=REPO / ".agent-harness" / "recipes" / "bundles-work")
     p.add_argument("--decision-model")
     p.add_argument("--platform")
     p.add_argument("--all-styles", action="store_true", help="every supported style, not only each recipe's default")
