@@ -1,4 +1,4 @@
-# Hybrid AI
+# Hybrid AI Model Card
 
 ## Overview
 

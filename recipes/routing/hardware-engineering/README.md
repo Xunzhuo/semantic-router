@@ -1,4 +1,4 @@
-# Hardware Engineering
+# Hardware Engineering Model Card
 
 ## Overview
 

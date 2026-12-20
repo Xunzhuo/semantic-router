@@ -1,4 +1,4 @@
-# Business
+# Business Model Card
 
 ## Overview
 

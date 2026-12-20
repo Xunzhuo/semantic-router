@@ -341,7 +341,8 @@ def metadata(recipe: dict[str, Any], style: str) -> dict[str, Any]:
 def bundles(
     tree: compose.Recipes, out: Path, sr_dsl: Path, workdir: Path, decision_model: str | None, platform: str | None, all_styles: bool
 ) -> int:
-    """One five-file bundle per recipe and style, in the shape recipe conformance discovers."""
+    """One five-file bundle per recipe and style, in the shape recipe conformance discovers, and their catalog."""
+    catalog = ["# Recipe bundles", "", "Composed by `recipes/tools/build.py bundles`.", ""]
     for rid, recipe in tree.routing.items():
         styles = recipe["packs"]["supported"] if all_styles else [recipe["packs"]["default"]]
         for style in styles:
@@ -357,6 +358,8 @@ def bundles(
             probes["name"] = name
             probes["routing_assets"] = {"yaml": str(directory / "config.yaml"), "dsl": str(directory / "recipe.dsl")}
             (directory / "probes.yaml").write_text(yaml.safe_dump(probes, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
+            catalog.append(f"- [{name}]({name}/README.md)")
+    (out / "README.md").write_text("\n".join(catalog) + "\n", encoding="utf-8")
     return 0
 
 

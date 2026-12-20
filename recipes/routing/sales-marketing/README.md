@@ -1,4 +1,4 @@
-# Sales & Marketing
+# Sales & Marketing Model Card
 
 ## Overview
 
