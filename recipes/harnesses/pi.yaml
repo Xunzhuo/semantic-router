@@ -14,3 +14,19 @@ connect:
   then: pi --provider vllm-sr --model vllm-sr/auto
 docs: https://vllm-sr.ai/docs/installation/agent-harness#pi
 verified_with: [Pi 1.5.2]
+# What Pi needs from the Router: connect's configuration check reads it, and the
+# recipes' composer satisfies it.
+router:
+  logins:
+    # On its own Claude login Pi speaks Messages, which keeps thinking
+    # signatures, and sends no session header.
+    anthropic: {protocol: messages, identity: {}, lossy: []}
+    openai: {}
+  identity:
+    session: x-session-id
+  lossy:
+    - fields: [reasoning.signature]
+      backends: [messages]
+      why: a reply in which an anthropic backend thinks fails with lossy_translation
+  limits:
+    max_output_tokens: 32000

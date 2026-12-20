@@ -133,6 +133,7 @@ decisions:
     - relation-continue-reask-shift-return
     systemone:
     - feedback:negative-explicit
+    - continuity:continues
   objective: Saying the answer is wrong moves the session up a step.
   variants:
   - id: escalate_wrong
@@ -296,7 +297,6 @@ decisions:
   expected_signals:
     systemone:
     - same-kind
-    - continuity:continues
     turn_relation:
     - relation-continue
   objective: The next step of the same kind of work keeps the session where it is.

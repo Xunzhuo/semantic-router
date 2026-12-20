@@ -95,6 +95,7 @@ decisions:
     - relation-continue-reask-shift-return
     systemone:
     - feedback:negative-explicit
+    - continuity:continues
   objective: Saying the answer is wrong moves the session up a step.
   variants:
   - id: escalate_wrong
@@ -258,7 +259,6 @@ decisions:
   expected_signals:
     systemone:
     - same-kind
-    - continuity:continues
     turn_relation:
     - relation-continue
   objective: The next step of the same kind of work keeps the session where it is.
@@ -303,7 +303,7 @@ decisions:
   - id: plan
     messages:
     - role: user
-      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+      content: 'Plan next week''s cycle count for aisle 4: who counts and when.'
     tools:
     - type: function
       function:
@@ -498,7 +498,7 @@ decisions:
   - id: implement
     messages:
     - role: user
-      content: Write the checklist for the first day at the new site.
+      content: Change the reorder point for part A-17 in this sheet to 120 units.
     tools:
     - type: function
       function:
