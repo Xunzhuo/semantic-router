@@ -23,23 +23,19 @@ levels:
 # Reasoning efforts, lowest first. A step's effort is clamped to the levels its model takes.
 efforts: [none, minimal, low, medium, high, xhigh, max]
 
-# The home page's scenario filter: one per routing recipe.
+# The home page's scenario filter: the groups routing recipes are listed under.
 scenarios:
-  - {id: software-engineering, title: Software Engineering}
-  - {id: hardware-engineering, title: Hardware Engineering}
-  - {id: research, title: Research}
-  - {id: information-technology, title: IT}
-  - {id: solutions, title: Solutions & Field}
-  - {id: sales-marketing, title: Sales & Marketing}
-  - {id: operations, title: Operations}
+  - {id: engineering, title: Engineering}
+  - {id: knowledge-work, title: Knowledge work}
   - {id: business, title: Business}
-  - {id: hybrid-ai, title: Personal and on-prem}
+  - {id: operations, title: Operations}
+  - {id: personal-on-prem, title: Personal and on-prem}
 
 # A recommendation style's deployment, the home page's second filter.
 deployments:
   - {id: cloud, title: Cloud APIs}
-  - {id: self-hosted, title: Open weights, self-hosted}
-  - {id: hybrid, title: Local first, the cloud when needed}
+  - {id: self-hosted, title: "Open weights, self-hosted"}
+  - {id: hybrid, title: "Local first, the cloud when needed"}
 
 # Where a decision model runs: `vllm-sr serve --platform` and the device the Router's config names.
 platforms:

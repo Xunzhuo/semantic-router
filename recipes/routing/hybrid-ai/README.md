@@ -15,7 +15,7 @@ leaves the local levels.
 - **Levels:** free, fast and general on local models; strong and max in the cloud. The Hybrid AI recommendation style
   suggests models for each; any model can take a level's place.
 - **Decision model:** one System One call reads each user instruction (role, complexity, relation to the session,
-  feedback on the last answer, pace, and whether it carries private data); `vllm-sr/d3-turbo` by default.
+  feedback on the last answer, pace, and whether it carries private data); `vllm-sr/d3-mini` by default.
 - **License:** Apache-2.0.
 
 ## Intended use
@@ -84,7 +84,8 @@ Examples:
 - Models for its levels, from any provider or endpoint. The Hybrid AI style recommends open models served by vLLM on
   your own machine for the free, fast and general levels (Gemma 4 E4B, Gemma 4 26B A4B, Qwen3.8 27B) and Claude or GPT
   for the strong and max levels.
-- A System One decision model that answers `choice` and `noul` questions, from Decision 3.x or Vela 3.x.
+- A Decision 3.x model to read the instructions; `decision_model.validated` in `recipe.yaml` lists those the probes
+  pass with.
 
 ## Data handling and safety
 
@@ -106,8 +107,8 @@ recommended ones for each level, test them and activate. Then connect your agent
 
 ## Evaluation
 
-`probes.yaml` holds the routing probes conformance runs for every supported style; the generated reports have the
-counts.
+`probes.yaml` holds one probe for each route. CI composes the recipe with its default style and runs them on CPU
+with each validated decision model, and validates the configuration of every supported style.
 
 ## Limitations
 

@@ -19,7 +19,8 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-turbo
+  default: vllm-sr/d3-mini
+  validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:
   - {model: free}

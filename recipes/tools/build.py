@@ -93,7 +93,10 @@ def schemas(tree: compose.Recipes | None = None) -> dict[str, dict[str, Any]]:
                     "entrypoint": {"type": "string", "pattern": r"^vllm-sr/[a-z0-9-]+$"},
                     "levels": {"type": "array", "minItems": 1, "items": {"enum": levels}, "uniqueItems": True},
                     "packs": _obj(["default", "supported"], {"default": ID, "supported": {"type": "array", "minItems": 1, "items": ID}}),
-                    "decision_model": _obj(["default"], {"default": STRING, "judgment": ID}),
+                    "decision_model": _obj(
+                        ["default", "validated", "judgment"],
+                        {"default": STRING, "validated": {"type": "array", "items": STRING, "minItems": 1, "uniqueItems": True}, "judgment": ID},
+                    ),
                     "ladder": {"type": "array", "minItems": 1, "items": step},
                     "failover": {"type": "object"},
                     "bindings": {"type": "object", "additionalProperties": binding},
@@ -355,7 +358,12 @@ def bundles(
             directory.mkdir(parents=True, exist_ok=True)
             config = tree.compose(rid, style, decision_model, platform)
             (directory / "config.yaml").write_text(compose.render(config), encoding="utf-8")
-            (directory / "recipe.dsl").write_text(decompile(config, workdir / name, sr_dsl), encoding="utf-8")
+            if style == recipe["packs"]["default"]:
+                # The DSL holds no decision model or platform, so recipe.dsl (kept current by dsl --check) is this
+                # composition's, and no sr-dsl is needed.
+                (directory / "recipe.dsl").write_bytes((tree.root / "routing" / rid / "recipe.dsl").read_bytes())
+            else:
+                (directory / "recipe.dsl").write_text(decompile(config, workdir / name, sr_dsl), encoding="utf-8")
             (directory / "metadata.yaml").write_text(compose.dump(metadata(recipe, style)), encoding="utf-8")
             (directory / "README.md").write_bytes((tree.root / "routing" / rid / "README.md").read_bytes())
             probes = compose._load(tree.root / "routing" / rid / "probes.yaml")

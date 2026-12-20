@@ -7,7 +7,7 @@ router_eval_endpoint: /api/v1/routing/preview
 evaluation:
   request_timeout_seconds: 300
   concurrency: 1
-  shards: 4
+  shards: 1
 acceptance:
   min_probe_pass_rate: 100.0
   min_decision_pass_rate: 100.0
@@ -36,6 +36,7 @@ fixtures:
       data_base64: iVBORw0KGgoAAAANSUhEUgAAAPAAAABQCAIAAACoK28rAAACUklEQVR42u3dsU7rMBSAYR6ic5+EJ+G9GVmYkBA7WxkqRZaPcxqSqond71eGS2oqAl8t1+GKl4s0UC++BQJaAloCWgJaQEtAS0BLQEtAC2gJaAloCWgJaAEtAS0BLQEt/Rv0+fWtx2P1N6LT633aq14D+uP70tex8Uf7+fvV47Hxqi8/790dQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw306XS+HtOHFaZpwDSseaYc3xxzBNDllxRPTh+WD1WfteTM0UCXX1s8OXemeqh6nulMMmYH0E2ITVJxZES/ZOTuoCPWm2fyfy95dHfQkd3yM03i5Wsgf57dQOcEb4JuviQeDzqOfAbQzateDXo50HJM36DnFirVAmOXGboanC85VoOOz7PvkiNedbLkyBcPcfZNnqcaPNQMfZwlRzk+ztA52S0z9B01r1hyVFf9sBn6oEuOjWvoQ4Euf7rNJcf2GXpuybHvm8Lyqh+zhj4W6OYux5I9jZu7HEd4U3j9rHwNHXc5mmeSJUf+Mnj8m8LpqpcsFeKyoe9djo72obcc/e5Db/rPeW6sDHZjJc7Qz3BjJc7QQI8AurmGHh50cw0NdPeg53Y5xgY9t8sBdN+gk33ogUEn+9BAdww6v1M4Kuj8TiHQftvOb9sBDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EAD7S/2uepx/k6h1GNAC2gJaAloCWgBLQEtAS0BLQEtoCWgJaAloCWgBbQEtAS0dN/+AM+GJ8ptsLncAAAAAElFTkSuQmCC
 decisions:
 - id: titles
+  expected_recipe: business
   expected_decision: titles
   expected_algorithm: static
   expected_signals:
@@ -56,6 +57,7 @@ decisions:
     - language:en
     - agent
 - id: housekeeping
+  expected_recipe: business
   expected_decision: housekeeping
   expected_algorithm: static
   expected_signals:
@@ -80,6 +82,7 @@ decisions:
     - agent
     - multi_turn
 - id: escalate
+  expected_recipe: business
   expected_decision: escalate
   expected_algorithm: static
   expected_signals:
@@ -106,6 +109,7 @@ decisions:
     - language:en
     - multi_turn
 - id: faster
+  expected_recipe: business
   expected_decision: faster
   expected_algorithm: static
   expected_signals:
@@ -128,6 +132,7 @@ decisions:
     - language:en
     - multi_turn
 - id: another-approach
+  expected_recipe: business
   expected_decision: another-approach
   expected_algorithm: static
   expected_signals:
@@ -150,6 +155,7 @@ decisions:
     - language:en
     - multi_turn
 - id: deeper
+  expected_recipe: business
   expected_decision: deeper
   expected_algorithm: static
   expected_signals:
@@ -170,6 +176,7 @@ decisions:
     - language:en
     - multi_turn
 - id: keep-satisfied
+  expected_recipe: business
   expected_decision: keep-satisfied
   expected_algorithm: static
   expected_signals:
@@ -198,6 +205,7 @@ decisions:
     - language:en
     - multi_turn
 - id: escalate-reask
+  expected_recipe: business
   expected_decision: escalate-reask
   expected_algorithm: static
   expected_signals:
@@ -220,6 +228,7 @@ decisions:
     - language:en
     - multi_turn
 - id: keep-clarify
+  expected_recipe: business
   expected_decision: keep-clarify
   expected_algorithm: static
   expected_signals:
@@ -242,6 +251,7 @@ decisions:
     - language:en
     - multi_turn
 - id: keep
+  expected_recipe: business
   expected_decision: keep
   expected_algorithm: static
   expected_signals:
@@ -264,6 +274,7 @@ decisions:
     - language:en
     - multi_turn
 - id: plan-hard
+  expected_recipe: business
   expected_decision: plan-hard
   expected_algorithm: static
   expected_signals:
@@ -280,6 +291,7 @@ decisions:
     tags:
     - language:en
 - id: plan
+  expected_recipe: business
   expected_decision: plan
   expected_algorithm: static
   expected_signals:
@@ -318,6 +330,7 @@ decisions:
     - language:en
     - tools
 - id: review-hard
+  expected_recipe: business
   expected_decision: review-hard
   expected_algorithm: static
   expected_signals:
@@ -334,6 +347,7 @@ decisions:
     tags:
     - language:en
 - id: review
+  expected_recipe: business
   expected_decision: review
   expected_algorithm: static
   expected_signals:
@@ -348,6 +362,7 @@ decisions:
     tags:
     - language:en
 - id: implement-hard
+  expected_recipe: business
   expected_decision: implement-hard
   expected_algorithm: static
   expected_signals:
@@ -364,6 +379,7 @@ decisions:
     tags:
     - language:en
 - id: pictures-free
+  expected_recipe: business
   expected_decision: pictures-free
   expected_algorithm: static
   expected_signals:
@@ -388,6 +404,7 @@ decisions:
     - language:en
     - image
 - id: pictures
+  expected_recipe: business
   expected_decision: pictures
   expected_algorithm: static
   expected_signals:
@@ -400,13 +417,14 @@ decisions:
     - role: user
       content:
       - type: text
-        text: Explain step by step how a request flows through the components in this diagram.
+        text: Write the alt text for this diagram for our docs page.
       - type: image_fixture
         fixture: architecture
     tags:
     - language:en
     - image
 - id: quick-free
+  expected_recipe: business
   expected_decision: quick-free
   expected_algorithm: static
   expected_signals:
@@ -424,6 +442,7 @@ decisions:
     tags:
     - language:en
 - id: quick-medium
+  expected_recipe: business
   expected_decision: quick-medium
   expected_algorithm: static
   expected_signals:
@@ -438,6 +457,7 @@ decisions:
     tags:
     - language:en
 - id: quick
+  expected_recipe: business
   expected_decision: quick
   expected_algorithm: static
   expected_signals:
@@ -450,25 +470,26 @@ decisions:
       message_index: 0
       content_index: 1
       target_text_bytes: 80000
-      text: '2026-12-19T02:14:07Z INFO deploy step finished in 412 ms; 0 errors, 2 warnings
+      text: 'The --version flag prints the version and exits. The --help flag lists every command and its flags.
 
         '
     messages:
     - role: user
       content:
       - type: text
-        text: 'Here is last night''s deploy log:
+        text: 'Here is the README of the command-line tool we use:
 
           '
     - role: assistant
-      content: 'Got it: the deploy finished with no errors and two warnings.'
+      content: 'Got it: it documents the tool''s commands and flags.'
     - role: user
-      content: What does ROI stand for?
+      content: Which flag prints the version?
     tags:
     - language:en
     - multi_turn
     - stress:long-input
 - id: implement
+  expected_recipe: business
   expected_decision: implement
   expected_algorithm: static
   objective: Any other work starts on the default level.

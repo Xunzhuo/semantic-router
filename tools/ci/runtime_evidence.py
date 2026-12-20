@@ -137,13 +137,16 @@ def recipe_evidence(directory: Path) -> dict:
     )
     from recipe_conformance_sources import (  # noqa: PLC0415
         CI_SHARDS_PER_SOURCE,
+        RECIPE_BUNDLES_SUBDIR,
         discover_source_inventories,
         source_matrix_payload,
     )
 
+    bundles = ROOT / RECIPE_BUNDLES_SUBDIR
     inventories = discover_source_inventories(
         ROOT / "config/recipes",
         lambda root: cpu_inventory(discover_inventory(root)),
+        bundles if bundles.is_dir() else None,
     )
     cases, expected, identities = [], [], []
     for job in source_matrix_payload(inventories, CI_SHARDS_PER_SOURCE, ROOT)[

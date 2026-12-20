@@ -5,7 +5,7 @@ id: information-technology
 title: IT
 summary: 'Infrastructure and service desk: rollouts and root causes on a strong model, scripts and tickets kept cheap.'
 description: Rollouts and root causes are worked out on a strong model; scripts, parsers and ticket answers start on the fast level, with a general model one step up. The ladder tops out on a strong model of another vendor. A failed answer moves one step up, effort first.
-scenario: information-technology
+scenario: engineering
 tags: [agent-native, it, scripting, operations]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -19,7 +19,8 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-turbo
+  default: vllm-sr/d3-mini
+  validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:
   - {model: free}

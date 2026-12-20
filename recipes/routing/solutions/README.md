@@ -11,7 +11,7 @@ Reference architectures and proof-of-concept plans go to a strong model; custome
 - **Entrypoint:** `vllm-sr/solutions`, also served as `vllm-sr/auto` when it is the configuration's only recipe.
 - **Version:** 1.0.0.
 - **Levels:** free, fast, general, strong, max; a recommendation style suggests models for each (Frontier API by default).
-- **Decision model:** one System One call reads each user instruction (role, complexity, relation to the session, feedback on the last answer, pace); `vllm-sr/d3-turbo` by default.
+- **Decision model:** one System One call reads each user instruction (role, complexity, relation to the session, feedback on the last answer, pace); `vllm-sr/d3-mini` by default.
 - **License:** Apache-2.0.
 
 ## Intended use
@@ -40,13 +40,13 @@ The first matching route wins. Only a user's instruction gets a decision: a tool
 | `review` | a review | the strong level, high effort |
 | `implement-hard` | work, hard | the strong level, high effort |
 | `pictures-free` | a question, easy, at most 12K tokens, with a picture | the free level, a fast model behind it |
-| `pictures` | with a picture | the pack's vision models |
+| `pictures` | with a picture | the style's vision models |
 | `quick-free` | a question, easy, at most 12K tokens, no picture | the free level, a fast model behind it |
 | `quick-medium` | a question, medium or hard | the fast level |
 | `quick` | a question | the fast level, low effort |
 | `implement` | anything else | the fast level |
 
-The ladder, cheapest step first. A slot names a level's model in the pack: `strong` is the strong level's first choice, `strong.1` its second model.
+The ladder, cheapest step first. A slot names a level's model in the style: `strong` is the strong level's first choice, `strong.1` its second model.
 
 | Step | Slot | Effort |
 | --- | --- | --- |
@@ -67,11 +67,11 @@ Examples:
 ## Requirements
 
 - Models for its levels, from any provider or endpoint. The recommendation styles name them: Frontier API (Anthropic, OpenAI and Google), Open Weights (open models served by vLLM) and Hybrid AI (local models, the cloud for hard work).
-- A System One decision model that answers `choice` and `noul` questions, from Decision 3.x or Vela 3.x.
+- A Decision 3.x model to read the instructions; `decision_model.validated` in `recipe.yaml` lists those the probes pass with.
 
 ## Data handling and safety
 
-The decision model runs inside the Router and reads each instruction once. Requests go to the pack's providers; the Hybrid AI pack keeps the lower levels on local models. Routing memory keeps labels, counts and hashes of a session, never what anyone wrote, and expires when the session goes idle.
+The decision model runs inside the Router and reads each instruction once. Requests go to the models you bind to each level; the Hybrid AI style recommends local models for the lower levels. Routing memory keeps labels, counts and hashes of a session, never what anyone wrote, and expires when the session goes idle.
 
 ## Quick start
 
@@ -83,16 +83,16 @@ The Dashboard opens on the recipe's setup: connect your models, keep or replace 
 
 ## Evaluation
 
-`probes.yaml` holds the routing probes conformance runs for every supported pack; the generated reports have the counts.
+`probes.yaml` holds one probe for each route. CI composes the recipe with its default style and runs them on CPU with each validated decision model, and validates the configuration of every supported style.
 
 ## Limitations
 
 - The decision model's readings choose the route; a smaller decision model reads them less reliably.
 - Moves up and down need a session the Router can identify: the harnesses above, or a client that sends `x-session-id`.
-- Quality, cost and data handling follow the pack's models.
+- Quality, cost and data handling follow the models bound to each level.
 
 ## References
 
-- [Connect an agent harness](https://vllm-semantic-router.com/docs/installation/agent-harness)
-- [Session identification](https://vllm-semantic-router.com/docs/api/session-identification)
-- [System One](https://vllm-semantic-router.com/docs/system-one/get-started/overview)
+- [Connect an agent harness](https://vllm-sr.ai/docs/installation/agent-harness)
+- [Session identification](https://vllm-sr.ai/docs/api/session-identification)
+- [System One](https://vllm-sr.ai/docs/system-one/overview)

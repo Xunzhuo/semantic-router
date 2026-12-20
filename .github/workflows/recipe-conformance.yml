@@ -40,6 +40,9 @@ jobs:
       - name: Install conformance dependencies
         run: python -m pip install -r tools/agent/requirements.txt -e src/vllm-sr
 
+      - name: Compose the recipes tree's bundles
+        run: python recipes/tools/build.py bundles
+
       - name: Validate maintained recipe contracts
         # Routing Tools owns the authoring unit tests; this checks the actual assets.
         run: |

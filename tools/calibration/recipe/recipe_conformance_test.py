@@ -711,14 +711,10 @@ class RecipeConformanceTest(unittest.TestCase):
             recipe_conformance.config_entrypoints(config),
             {"vllm-sr/coding": "coding", "vllm-sr/auto": "coding"},
         )
+        bound = recipe_conformance.bind_default_entrypoints(config, probes)
         self.assertEqual(
-            [
-                probe.model
-                for probe in recipe_conformance.bind_default_entrypoints(
-                    config, probes
-                )
-            ],
-            ["vllm-sr/coding", "vllm-sr/auto"],
+            [(probe.model, probe.expected_recipe) for probe in bound],
+            [("vllm-sr/coding", "coding"), ("vllm-sr/auto", "coding")],
         )
 
     def test_composed_recipe_keeps_runtime_entrypoint_coverage(self) -> None:

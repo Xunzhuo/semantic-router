@@ -5,7 +5,7 @@ id: hardware-engineering
 title: Hardware Engineering
 summary: 'Chip design and verification: plans and design reviews on a strong model, RTL edits and log triage kept cheap.'
 description: Verification plans and design reviews go to a strong model; RTL edits, testbenches and log triage start on the fast level, with a general model one step up. A failed answer moves one step up, effort first.
-scenario: hardware-engineering
+scenario: engineering
 tags: [agent-native, hardware-design, verification, rtl]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -19,7 +19,8 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-turbo
+  default: vllm-sr/d3-mini
+  validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:
   - {model: free}

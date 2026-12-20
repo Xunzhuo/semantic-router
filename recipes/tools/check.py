@@ -35,6 +35,7 @@ LEAKS = {
 
 def problems(tree: compose.Recipes) -> list[str]:
     out: list[str] = []
+    out += _taxonomy(tree)
     out += _schemas(tree)
     out += _routing(tree)
     out += _styles(tree)
@@ -42,6 +43,20 @@ def problems(tree: compose.Recipes) -> list[str]:
     out += _harnesses(tree)
     out += _compositions(tree)
     out += _leaks(tree.root)
+    return out
+
+
+def _taxonomy(tree: compose.Recipes) -> list[str]:
+    """Each vocabulary entry is an id with a title; an unquoted comma in a flow mapping would split it in two."""
+    out = []
+    for section in ("levels", "scenarios", "deployments", "platforms"):
+        ids = []
+        for entry in tree.taxonomy.get(section) or []:
+            if not isinstance(entry.get("id"), str) or not isinstance(entry.get("title"), str) or None in entry.values():
+                out.append(f"taxonomy.yaml: {section}: malformed entry {entry}")
+            ids.append(entry.get("id"))
+        if len(ids) != len(set(ids)):
+            out.append(f"taxonomy.yaml: {section}: duplicate ids")
     return out
 
 
@@ -82,11 +97,16 @@ def _routing(tree: compose.Recipes) -> list[str]:
                 out.append(f"{where}: unknown style {style!r}")
         if recipe["packs"]["default"] not in recipe["packs"]["supported"]:
             out.append(f"{where}: its default style must be supported")
-        dm = recipe["decision_model"]["default"]
-        try:
-            tree.decision_model(dm)
-        except compose.RecipeError as error:
-            out.append(f"{where}: {error}")
+        dm = recipe["decision_model"]
+        for model in dict.fromkeys([dm["default"], *dm["validated"]]):
+            try:
+                tree.decision_model(model)
+            except compose.RecipeError as error:
+                out.append(f"{where}: {error}")
+        if dm["default"] not in dm["validated"]:
+            out.append(f"{where}: its default decision model {dm['default']!r} must be validated")
+        if not (tree.root / "judgments" / dm["judgment"] / "judgment.yaml").is_file():
+            out.append(f"{where}: unknown judgment set {dm['judgment']!r}")
         used = {compose.parse_slot(step["model"])[0] for step in recipe["ladder"]}
         if used - set(recipe["levels"]):
             out.append(f"{where}: its ladder uses levels it doesn't list: {sorted(used - set(recipe['levels']))}")
