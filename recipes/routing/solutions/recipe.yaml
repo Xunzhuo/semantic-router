@@ -5,7 +5,8 @@ id: solutions
 title: Solutions & Field
 summary: 'Solution architects and field engineers: reference designs on a strong model, customer answers and deployment steps kept cheap.'
 description: Reference architectures and proof-of-concept plans go to a strong model; customer answers and deployment steps start on the fast level, with a general model one step up. The ladder tops out on a strong model of another vendor. A failed answer moves one step up, effort first.
-scenario: business
+category: business
+scenario: solutions
 tags: [agent-native, solutions, customer-engineering]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -19,7 +20,9 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-mini
+  default:
+    cpu: vllm-sr/d3-mini
+    gpu: vllm-sr/d3-mini
   validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:

@@ -23,13 +23,25 @@ levels:
 # Reasoning efforts, lowest first. A step's effort is clamped to the levels its model takes.
 efforts: [none, minimal, low, medium, high, xhigh, max]
 
-# The home page's scenario filter: the groups routing recipes are listed under.
-scenarios:
+# The home page's filter: the groups routing recipes are listed under.
+categories:
   - {id: engineering, title: Engineering}
   - {id: knowledge-work, title: Knowledge work}
   - {id: business, title: Business}
   - {id: operations, title: Operations}
   - {id: personal-on-prem, title: Personal and on-prem}
+
+# What each routing recipe is for, one per recipe.
+scenarios:
+  - {id: software-engineering, title: Software Engineering}
+  - {id: hardware-engineering, title: Hardware Engineering}
+  - {id: research, title: Research}
+  - {id: information-technology, title: IT}
+  - {id: solutions, title: Solutions & Field}
+  - {id: sales-marketing, title: Sales & Marketing}
+  - {id: operations, title: Operations}
+  - {id: business, title: Business}
+  - {id: hybrid-ai, title: Hybrid AI}
 
 # A recommendation style's deployment, the home page's second filter.
 deployments:
@@ -60,8 +72,8 @@ hardware:
   mi350x: {brand: AMD, display_name: MI350X, description: "AMD Instinct MI350X 288 GB HBM3e · 8-GPU OAM node (CDNA 4)", gpu_count: 8, vram_gb: 2304, platform: amd}
   mi355x: {brand: AMD, display_name: MI355X, description: "AMD Instinct MI355X 288 GB HBM3e · 8-GPU OAM node (CDNA 4)", gpu_count: 8, vram_gb: 2304, platform: amd}
 
-# The agent harnesses the Router reads, by their agent-signal ids (src/semantic-router/pkg/config/agent_signal.go).
-router_harnesses: [claude_code, codex, opencode, deepseek_harness, cursor, openclaw, antigravity]
+# The agent harnesses recipes support, by the Router's agent-signal ids (src/semantic-router/pkg/config/agent_signal.go).
+router_harnesses: [claude_code, codex, opencode, deepseek_harness, openclaw, antigravity]
 
 # Client and backend protocols: OpenAI Chat Completions, OpenAI Responses, Anthropic Messages.
 protocols: [chat, responses, messages]

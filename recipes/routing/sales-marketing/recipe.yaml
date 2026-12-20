@@ -5,7 +5,8 @@ id: sales-marketing
 title: Sales & Marketing
 summary: 'Proposals, campaigns, copy and customer email, cost first: drafts stay cheap, a rejected draft moves up.'
 description: 'Cost first: copy and email are written on the fast level, campaigns and proposals are planned a level up, and quick answers stay free. A draft the user rejects moves one step up.'
-scenario: business
+category: business
+scenario: sales-marketing
 tags: [agent-native, writing, sales, marketing]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -19,7 +20,9 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-mini
+  default:
+    cpu: vllm-sr/d3-mini
+    gpu: vllm-sr/d3-mini
   validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:
@@ -48,9 +51,9 @@ bindings:
   escalate-reask: {ladder: true}
   keep-clarify: {ladder: true}
   keep: {ladder: true}
-  plan-hard: {start: max, effort: high}
+  plan-hard: {start: max, effort: high, failover: [max.1]}
   plan: {start: strong, effort: high}
-  review-hard: {start: max, effort: high}
+  review-hard: {start: max, effort: high, failover: [max.1]}
   review: {start: strong, effort: high}
   implement-hard: {start: strong}
   pictures-free: {pool: free-tier}

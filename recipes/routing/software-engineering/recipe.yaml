@@ -5,7 +5,8 @@ id: software-engineering
 title: Software Engineering
 summary: 'Coding agents and developer chat: strong models plan and review, a general model implements, quick questions stay cheap.'
 description: Plans and reviews go to a strong model, implementation to a general one, and quick questions to the fast or free level. A failed answer moves one step up, effort first, and an agent's tool loop keeps its instruction's model.
-scenario: engineering
+category: engineering
+scenario: software-engineering
 tags: [agent-native, coding, code-review, debugging]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -19,7 +20,9 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-mini
+  default:
+    cpu: vllm-sr/d3-mini
+    gpu: vllm-sr/d3-mini
   validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:

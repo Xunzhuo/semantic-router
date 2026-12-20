@@ -58,7 +58,13 @@ def schemas(tree: compose.Recipes | None = None) -> dict[str, dict[str, Any]]:
         "type": "object",
         "additionalProperties": False,
         "oneOf": [{"required": ["start"]}, {"required": ["ladder"]}, {"required": ["pool"]}],
-        "properties": {"start": {"enum": levels}, "effort": effort, "ladder": {"const": True}, "pool": ID},
+        "properties": {
+            "start": {"enum": levels},
+            "effort": effort,
+            "failover": {"type": "array", "items": slot},
+            "ladder": {"const": True},
+            "pool": ID,
+        },
     }
     level_map = {
         "type": "object",
@@ -74,7 +80,7 @@ def schemas(tree: compose.Recipes | None = None) -> dict[str, dict[str, Any]]:
         "routing-recipe": {
             **head("routing-recipe", "vLLM-SR routing recipe"),
             **_obj(
-                ["schema", "id", "title", "summary", "description", "scenario", "version", "date_added", "date_updated",
+                ["schema", "id", "title", "summary", "description", "category", "scenario", "version", "date_added", "date_updated",
                  "license", "authors", "entrypoint", "levels", "packs", "decision_model", "ladder", "bindings", "router",
                  "recipe"],
                 {
@@ -83,6 +89,7 @@ def schemas(tree: compose.Recipes | None = None) -> dict[str, dict[str, Any]]:
                     "title": STRING,
                     "summary": STRING,
                     "description": STRING,
+                    "category": {"enum": [c["id"] for c in tax["categories"]]},
                     "scenario": {"enum": [s["id"] for s in tax["scenarios"]]},
                     "tags": {"type": "array", "items": ID},
                     "version": SEMVER,
@@ -95,7 +102,11 @@ def schemas(tree: compose.Recipes | None = None) -> dict[str, dict[str, Any]]:
                     "packs": _obj(["default", "supported"], {"default": ID, "supported": {"type": "array", "minItems": 1, "items": ID}}),
                     "decision_model": _obj(
                         ["default", "validated", "judgment"],
-                        {"default": STRING, "validated": {"type": "array", "items": STRING, "minItems": 1, "uniqueItems": True}, "judgment": ID},
+                        {
+                            "default": _obj(["cpu", "gpu"], {"cpu": STRING, "gpu": STRING}),
+                            "validated": {"type": "array", "items": STRING, "minItems": 1, "uniqueItems": True},
+                            "judgment": ID,
+                        },
                     ),
                     "ladder": {"type": "array", "minItems": 1, "items": step},
                     "failover": {"type": "object"},
@@ -212,6 +223,7 @@ def schemas(tree: compose.Recipes | None = None) -> dict[str, dict[str, Any]]:
                     "id": ID,
                     "router_id": {"enum": [*tax["router_harnesses"], None]},
                     "title": STRING,
+                    "name": STRING,
                     "vendor": STRING,
                     "homepage": {"type": "string", "pattern": "^https://"},
                     "protocol": {"enum": tax["protocols"]},

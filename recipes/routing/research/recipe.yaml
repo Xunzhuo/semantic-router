@@ -5,7 +5,8 @@ id: research
 title: Research
 summary: 'Papers, experiments and ML engineering: a strong model designs experiments and judges results, a general model writes the code.'
 description: Experiment design and the reading of results over long papers go to a strong model, training and kernel code to a general one, and lookups to the fast or free level. A failed answer moves one step up, effort first.
-scenario: knowledge-work
+category: knowledge-work
+scenario: research
 tags: [agent-native, research, machine-learning, experiments]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -19,7 +20,9 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-mini
+  default:
+    cpu: vllm-sr/d3-mini
+    gpu: vllm-sr/d3-mini
   validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:

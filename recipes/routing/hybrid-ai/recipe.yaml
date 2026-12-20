@@ -8,7 +8,8 @@ summary: 'Personal AI and on-prem teams: everyday and private work stays on loca
 description: 'Sovereign by default: simple, everyday and private work runs on local or on-prem models, and only work that
   is hard, or that a local answer failed, goes to the cloud. A private instruction, or one that follows a private one, never
   leaves the local levels.'
-scenario: personal-on-prem
+category: personal-on-prem
+scenario: hybrid-ai
 tags:
 - agent-native
 - hybrid
@@ -35,7 +36,9 @@ packs:
   - open-weights
   - frontier-api
 decision_model:
-  default: vllm-sr/d3-mini
+  default:
+    cpu: vllm-sr/d3-mini
+    gpu: vllm-sr/d3-mini
   validated:
   - vllm-sr/d3-mini
   judgment: agent-turn-reading

@@ -53,14 +53,14 @@ recipes:
     levels:
       general: [anthropic/claude-sonnet-5.5, google/gemini-3.8-flash]
       strong: [anthropic/claude-opus-5.5, google/gemini-4-neon]
-      max: [anthropic/claude-opus-5.5]
+      max: [anthropic/claude-opus-5.5, openai/gpt-6.2-astra]
   research:
     levels:
       strong: [anthropic/claude-opus-5.5, google/gemini-4-carbon]
   sales-marketing:
     levels:
       strong: [anthropic/claude-sonnet-5.5, google/gemini-4-hydrogen]
-      max: [anthropic/claude-opus-5.5]
+      max: [anthropic/claude-opus-5.5, openai/gpt-6.2-astra]
   solutions:
     levels:
       general: [anthropic/claude-sonnet-5.5, google/gemini-3.8-flash]

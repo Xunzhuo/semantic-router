@@ -5,6 +5,7 @@ id: business
 title: Business
 summary: 'Finance, legal, HR and administration, cost first: closes, contracts and policies reasoned out, letters kept cheap.'
 description: 'Cost first: closes, contracts and policies are reasoned out on a strong model; checklists, letters and policy answers start on the fast level, with a general model one step up, and quick answers stay free. A failed answer moves one step up, effort first.'
+category: business
 scenario: business
 tags: [agent-native, finance, legal, hr]
 version: 1.0.0
@@ -19,7 +20,9 @@ packs:
   default: frontier-api
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-mini
+  default:
+    cpu: vllm-sr/d3-mini
+    gpu: vllm-sr/d3-mini
   validated: [vllm-sr/d3-mini]
   judgment: agent-turn-reading
 ladder:

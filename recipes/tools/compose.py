@@ -32,8 +32,12 @@ CATALOG_ROOT = RECIPES_ROOT.parent / "config" / "catalog" / "resources"
 CONFIG_VERSION = "v0.5"
 LISTENER = {"name": "http-8899", "address": "0.0.0.0", "port": 8899, "timeout": "1200s"}
 DECISION_DEPLOYMENT = "primary"
+GPU_PLATFORMS = ("amd", "nvidia")
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
-API_FORMATS = {"responses": "responses", "messages": "messages"}
+API_FORMATS = {"chat": "chat_completions", "responses": "responses", "messages": "messages"}
+# Agent calls run for minutes and stream; the listener's timeout would cut them off, so no model call has a total
+# timeout (the idle timeout still ends a stream that stalls).
+MODEL_RELIABILITY = {"total_timeout": "0s"}
 
 # What a step's models need, for the Dashboard's checks: agents call tools and
 # send long sessions; the free level only takes requests of at most 12K tokens.
@@ -175,6 +179,11 @@ class Recipes:
         pools.update(copy.deepcopy(adjust.get("pools") or {}))
         return levels, pools
 
+    def default_decision_model(self, recipe_id: str, platform: str | None = None) -> str:
+        """The recipe's decision model for a platform: its GPU default on amd or nvidia, else its CPU default."""
+        default = self.recipe(recipe_id)["decision_model"]["default"]
+        return default["gpu" if platform in GPU_PLATFORMS else "cpu"]
+
     def compose(
         self,
         recipe_id: str,
@@ -188,7 +197,7 @@ class Recipes:
         """
         recipe = self.recipe(recipe_id)
         style = self.style(style_id or recipe["packs"]["default"])
-        dm = self.decision_model(decision_model or recipe["decision_model"]["default"])
+        dm = self.decision_model(decision_model or self.default_decision_model(recipe_id, platform))
         device = self.platform(platform)["device"] if platform else None
         binder = _Binder(recipe, style, self, *self.bindings(recipe, style))
 
@@ -349,7 +358,8 @@ class _Binder:
                     rung += 1
             return refs
         if binding.get("start"):
-            return self.step_refs(self.fresh(binding["start"], binding.get("effort")))
+            step = self.fresh(binding["start"], binding.get("effort"))
+            return self.step_refs({**step, "failover": [*(step.get("failover") or []), *(binding.get("failover") or [])]})
         if binding.get("pool"):
             pool = self.pools.get(binding["pool"])
             if not pool:
@@ -380,9 +390,7 @@ class _Binder:
         spec = (self.style.get("models") or {}).get(model)
         if spec is None:
             raise RecipeError(f"style {self.style['id']!r} binds {model!r} but doesn't say how it is reached")
-        entry: dict[str, Any] = {"name": model, "catalog": model}
-        if spec.get("protocol") in API_FORMATS:
-            entry["api_format"] = API_FORMATS[spec["protocol"]]
+        entry: dict[str, Any] = {"name": model, "catalog": model, "api_format": API_FORMATS[spec.get("protocol", "chat")]}
         provider = spec["provider"]
         if spec.get("port"):
             backend: dict[str, Any] = {
@@ -397,6 +405,7 @@ class _Binder:
             if key:
                 backend["auth"] = {"api_key_env": key}
         entry["backend_refs"] = [backend]
+        entry["reliability"] = dict(MODEL_RELIABILITY)
         if spec.get("protocol") == "messages":
             entry["prompt_cache"] = {"automatic": True}
         return entry
@@ -409,7 +418,8 @@ class _Binder:
         if binding.get("ladder"):
             steps = self.recipe["ladder"]
         elif binding.get("start"):
-            steps = [self.fresh(binding["start"], binding.get("effort"))]
+            step = self.fresh(binding["start"], binding.get("effort"))
+            steps = [{**step, "failover": [*(step.get("failover") or []), *(binding.get("failover") or [])]}]
         else:
             return []
         out = []
@@ -447,7 +457,7 @@ def setup(recipe: str, style: str | None = None) -> dict[str, Any]:
 
 
 def recipes() -> list[dict[str, Any]]:
-    keys = ("id", "title", "summary", "scenario", "version", "levels", "packs", "decision_model")
+    keys = ("id", "title", "summary", "category", "scenario", "version", "levels", "packs", "decision_model")
     return [{k: r[k] for k in keys if k in r} for r in default().routing.values()]
 
 
