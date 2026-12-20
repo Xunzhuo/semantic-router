@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Check the recipes/ tree: schemas, references, composition, verification claims and leaks.
+
+    python3 recipes/tools/check.py
+
+Router validation of the composed configs (vllm-sr config validate) and the live probes run separately:
+make recipes-validate, and recipe conformance on the bundles build.py writes.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+import build  # noqa: E402
+import compose  # noqa: E402
+
+ROUTING_FILES = ("recipe.yaml", "recipe.dsl", "probes.yaml", "README.md", "CHANGELOG.md")
+PLATFORM_CLASSES = {"cpu": "cpu", "amd": "rocm", "nvidia": "cuda"}
+# What may never be published: addresses outside documentation and loopback, mail addresses, and credentials.
+LEAKS = {
+    "address": re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"),
+    "mail": re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+\b"),
+    "credential": re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,})"),
+    "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+}
+
+
+def problems(tree: compose.Recipes) -> list[str]:
+    out: list[str] = []
+    out += _schemas(tree)
+    out += _routing(tree)
+    out += _styles(tree)
+    out += _decision_models(tree)
+    out += _harnesses(tree)
+    out += _compositions(tree)
+    out += _leaks(tree.root)
+    return out
+
+
+def _schemas(tree: compose.Recipes) -> list[str]:
+    out = []
+    schema = build.schemas(tree)
+    layers = {
+        "routing-recipe": sorted((tree.root / "routing").glob("*/recipe.yaml")),
+        "model-pack": sorted((tree.root / "packs").glob("*.yaml")),
+        "decision-model": sorted((tree.root / "decision-models").glob("*/*.yaml")),
+        "judgment-set": sorted((tree.root / "judgments").glob("*/judgment.yaml")),
+        "harness": sorted((tree.root / "harnesses").glob("*.yaml")),
+    }
+    for layer, paths in layers.items():
+        validator = Draft202012Validator(schema[layer])
+        for path in paths:
+            for error in sorted(validator.iter_errors(compose._load(path)), key=lambda e: list(e.absolute_path)):
+                where = "/".join(str(p) for p in error.absolute_path) or "<root>"
+                out.append(f"{path.relative_to(tree.root)}: {where}: {error.message}")
+    return out
+
+
+def _routing(tree: compose.Recipes) -> list[str]:
+    out = []
+    levels = [level["id"] for level in tree.taxonomy["levels"]]
+    for directory in sorted((tree.root / "routing").iterdir()):
+        if not directory.is_dir():
+            continue
+        missing = [f for f in ROUTING_FILES if not (directory / f).is_file()]
+        if missing:
+            out.append(f"routing/{directory.name}: missing {', '.join(missing)}")
+    for rid, recipe in tree.routing.items():
+        where = f"routing/{rid}"
+        if (tree.root / "routing" / rid / "recipe.yaml").is_file() is False or recipe["recipe"]["name"] != rid:
+            out.append(f"{where}: the directory, id and recipe.name must agree")
+        for style in [recipe["packs"]["default"], *recipe["packs"]["supported"]]:
+            if style not in tree.styles:
+                out.append(f"{where}: unknown style {style!r}")
+        if recipe["packs"]["default"] not in recipe["packs"]["supported"]:
+            out.append(f"{where}: its default style must be supported")
+        dm = recipe["decision_model"]["default"]
+        try:
+            tree.decision_model(dm)
+        except compose.RecipeError as error:
+            out.append(f"{where}: {error}")
+        used = {compose.parse_slot(step["model"])[0] for step in recipe["ladder"]}
+        if used - set(recipe["levels"]):
+            out.append(f"{where}: its ladder uses levels it doesn't list: {sorted(used - set(recipe['levels']))}")
+        decisions = [d["name"] for d in recipe["recipe"]["decisions"]]
+        if set(decisions) != set(recipe["bindings"]):
+            out.append(f"{where}: bindings must name every decision once: missing {sorted(set(decisions) - set(recipe['bindings']))}, "
+                       f"extra {sorted(set(recipe['bindings']) - set(decisions))}")
+        for name, binding in recipe["bindings"].items():
+            if binding.get("start") and binding["start"] not in levels:
+                out.append(f"{where}: binding {name} starts on unknown level {binding['start']!r}")
+        probes = compose._load(tree.root / "routing" / rid / "probes.yaml") if (tree.root / "routing" / rid / "probes.yaml").is_file() else {}
+        probed = {group.get("expected_decision") for group in probes.get("decisions") or []}
+        if probes and set(decisions) - probed:
+            out.append(f"{where}: no probe reaches {sorted(set(decisions) - probed)}")
+        changelog = build._changelog(tree.root / "routing" / rid / "CHANGELOG.md")
+        if not changelog or changelog[0]["version"] != recipe["version"] or changelog[0]["date"] != recipe["date_updated"]:
+            out.append(f"{where}: CHANGELOG.md must open with '## {recipe['version']} - {recipe['date_updated']}'")
+    return out
+
+
+def _styles(tree: compose.Recipes) -> list[str]:
+    out = []
+    for sid, style in tree.styles.items():
+        where = f"packs/{sid}"
+        named = {m for ids in (style.get("levels") or {}).values() for m in ids}
+        named |= {m for ids in (style.get("pools") or {}).values() for m in ids}
+        for adjust in (style.get("recipes") or {}).values():
+            named |= {m for part in ("levels", "pools") for ids in (adjust.get(part) or {}).values() for m in ids}
+        for model in sorted(named - set(style.get("models") or {})):
+            out.append(f"{where}: {model} has no entry under models")
+        for model, spec in (style.get("models") or {}).items():
+            if model not in tree.catalog.models:
+                out.append(f"{where}: {model} has no card in config/catalog")
+            if spec["provider"] not in (style.get("providers") or {}):
+                out.append(f"{where}: {model}'s provider {spec['provider']!r} is not under providers")
+            if spec["provider"] == "vllm" and not (spec.get("port") and spec.get("hf_id")):
+                out.append(f"{where}: {model} is served by vLLM, so it needs hf_id and port")
+        for rid in style.get("recipes") or {}:
+            if rid not in tree.routing:
+                out.append(f"{where}: adjusts unknown recipe {rid!r}")
+    return out
+
+
+def _decision_models(tree: compose.Recipes) -> list[str]:
+    out = []
+    runtime = build.facts(tree)
+    hardware = tree.taxonomy["hardware"]
+    for slug, doc in tree.decision_models.items():
+        where = f"decision-models/{doc['model']['family']}/{slug}"
+        recorded = set(runtime[slug]["reference_device_classes"])
+        for platform, status in doc["meta"]["hardware"].items():
+            has = PLATFORM_CLASSES[platform] in recorded
+            if status == "verified" and not has:
+                out.append(f"{where}: {platform} is marked verified, but the runtime records no reference answers for it")
+            if status == "unverified" and has:
+                out.append(f"{where}: {platform} has recorded reference answers; mark it verified")
+        for platform, serving in doc["serving"].items():
+            for hw in serving.get("validated_on") or []:
+                if hardware[hw]["platform"] != platform:
+                    out.append(f"{where}: {hw} is not {platform} hardware")
+            if serving.get("validated_on") and doc["meta"]["hardware"].get(platform) != "verified":
+                out.append(f"{where}: {platform} names validated hardware but isn't verified")
+        for record in doc.get("records") or []:
+            if not (build.REPO / record["source"]).is_file():
+                out.append(f"{where}: record {record['source']} doesn't exist")
+    return out
+
+
+def _harnesses(tree: compose.Recipes) -> list[str]:
+    out = []
+    for hid, harness in tree.harnesses.items():
+        if not harness.get("connect") and not harness.get("manual"):
+            out.append(f"harnesses/{hid}: needs connect or manual")
+    return out
+
+
+def _compositions(tree: compose.Recipes) -> list[str]:
+    out = []
+    for rid, sid in compose.combinations(tree):
+        try:
+            config = tree.compose(rid, sid)
+        except compose.RecipeError as error:
+            out.append(f"compose {rid} --style {sid}: {error}")
+            continue
+        for decision in config["recipes"][0]["decisions"]:
+            if not decision.get("modelRefs"):
+                out.append(f"compose {rid} --style {sid}: decision {decision['name']} got no models")
+    return out
+
+
+def _leaks(root: Path) -> list[str]:
+    out = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or "site" in path.relative_to(root).parts[:1] or path.suffix not in {".yaml", ".md", ".py", ".dsl", ".json"}:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for kind, pattern in LEAKS.items():
+            for match in pattern.finditer(text):
+                out.append(f"{path.relative_to(root)}: a {kind} ({match.group(0)[:4]}...)")
+    return out
+
+
+def main() -> int:
+    found = problems(compose.default())
+    for problem in found:
+        print(problem, file=sys.stderr)
+    if found:
+        print(f"recipes check: {len(found)} problem(s)", file=sys.stderr)
+        return 1
+    print("recipes check: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
