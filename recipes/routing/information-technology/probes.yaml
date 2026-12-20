@@ -14,20 +14,20 @@ acceptance:
   min_decision_pass_rate: 100.0
 coverage:
   min_signal_assertion_percent: 0.0
-  min_projection_assertion_percent: 0.0
-  min_algorithm_assertion_percent: 0.0
+  min_projection_assertion_percent: 100.0
+  min_algorithm_assertion_percent: 100.0
   min_plugin_assertion_percent: 0.0
   required_request_shapes:
   - messages
   - tools
-  min_tag_counts:
-    language: 0
-    multi_turn: 0
-    tools: 0
   min_tag_pass_rate:
     language: 100.0
     multi_turn: 100.0
     tools: 100.0
+  min_tag_counts:
+    language: 21
+    multi_turn: 21
+    tools: 2
 fixtures:
   images:
     architecture:
@@ -38,6 +38,7 @@ fixtures:
 decisions:
 - id: titles
   expected_decision: titles
+  expected_algorithm: static
   expected_signals:
     agent:
     - titles-agent
@@ -57,6 +58,7 @@ decisions:
     - agent
 - id: housekeeping
   expected_decision: housekeeping
+  expected_algorithm: static
   expected_signals:
     agent:
     - housekeeping-agent
@@ -80,6 +82,7 @@ decisions:
     - multi_turn
 - id: escalate
   expected_decision: escalate
+  expected_algorithm: static
   expected_signals:
     keywords:
     - cue-wrong
@@ -87,6 +90,8 @@ decisions:
     - feedback-wrong-answer
     turn_relation:
     - relation-continue-reask-shift-return
+    systemone:
+    - feedback:negative-explicit
   objective: Saying the answer is wrong moves the session up a step.
   variants:
   - id: escalate_wrong
@@ -104,6 +109,7 @@ decisions:
     - multi_turn
 - id: faster
   expected_decision: faster
+  expected_algorithm: static
   expected_signals:
     keywords:
     - cue-speed
@@ -125,6 +131,7 @@ decisions:
     - multi_turn
 - id: another-approach
   expected_decision: another-approach
+  expected_algorithm: static
   expected_signals:
     keywords:
     - cue-wrong
@@ -146,6 +153,7 @@ decisions:
     - multi_turn
 - id: deeper
   expected_decision: deeper
+  expected_algorithm: static
   expected_signals:
     systemone:
     - pace:deeper
@@ -165,9 +173,19 @@ decisions:
     - multi_turn
 - id: keep-satisfied
   expected_decision: keep-satisfied
+  expected_algorithm: static
   expected_signals:
     keywords:
     - cue-satisfied
+  forbidden_signals:
+    keywords:
+    - cue-wrong
+    - cue-side
+    - cue-speed
+    turn_relation:
+    - relation-shift-return
+    systemone:
+    - role-change
   objective: Approval that continues the same kind of work keeps the session where it is.
   variants:
   - id: keep_satisfied
@@ -183,6 +201,7 @@ decisions:
     - multi_turn
 - id: escalate-reask
   expected_decision: escalate-reask
+  expected_algorithm: static
   expected_signals:
     turn_relation:
     - relation-reask
@@ -202,6 +221,7 @@ decisions:
     - multi_turn
 - id: keep-clarify
   expected_decision: keep-clarify
+  expected_algorithm: static
   expected_signals:
     user_feedback:
     - feedback-need-clarification
@@ -223,9 +243,11 @@ decisions:
     - multi_turn
 - id: keep
   expected_decision: keep
+  expected_algorithm: static
   expected_signals:
     systemone:
     - same-kind
+    - continuity:continues
     turn_relation:
     - relation-continue
   objective: The next step of the same kind of work keeps the session where it is.
@@ -243,6 +265,7 @@ decisions:
     - multi_turn
 - id: plan-hard
   expected_decision: plan-hard
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:plan
@@ -258,6 +281,7 @@ decisions:
     - language:en
 - id: plan
   expected_decision: plan
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:plan
@@ -295,6 +319,7 @@ decisions:
     - tools
 - id: review-hard
   expected_decision: review-hard
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:judge
@@ -310,6 +335,7 @@ decisions:
     - language:en
 - id: review
   expected_decision: review
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:judge
@@ -323,6 +349,7 @@ decisions:
     - language:en
 - id: implement-hard
   expected_decision: implement-hard
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:work
@@ -338,6 +365,7 @@ decisions:
     - language:en
 - id: pictures-free
   expected_decision: pictures-free
+  expected_algorithm: static
   expected_signals:
     input_modality:
     - images
@@ -361,6 +389,7 @@ decisions:
     - image
 - id: pictures
   expected_decision: pictures
+  expected_algorithm: static
   expected_signals:
     input_modality:
     - images
@@ -379,6 +408,7 @@ decisions:
     - image
 - id: quick-free
   expected_decision: quick-free
+  expected_algorithm: static
   expected_signals:
     context:
     - quick-free-context
@@ -395,6 +425,7 @@ decisions:
     - language:en
 - id: quick-medium
   expected_decision: quick-medium
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:ask
@@ -408,6 +439,7 @@ decisions:
     - language:en
 - id: quick
   expected_decision: quick
+  expected_algorithm: static
   expected_signals:
     systemone:
     - role:ask
@@ -438,6 +470,7 @@ decisions:
     - stress:long-input
 - id: implement
   expected_decision: implement
+  expected_algorithm: static
   objective: Any other work starts on the default level.
   variants:
   - id: implement
