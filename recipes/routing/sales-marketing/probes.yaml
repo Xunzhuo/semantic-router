@@ -12,6 +12,22 @@ evaluation:
 acceptance:
   min_probe_pass_rate: 100.0
   min_decision_pass_rate: 100.0
+coverage:
+  min_signal_assertion_percent: 0.0
+  min_projection_assertion_percent: 0.0
+  min_algorithm_assertion_percent: 0.0
+  min_plugin_assertion_percent: 0.0
+  required_request_shapes:
+  - messages
+  - tools
+  min_tag_counts:
+    language: 0
+    multi_turn: 0
+    tools: 0
+  min_tag_pass_rate:
+    language: 100.0
+    multi_turn: 100.0
+    tools: 100.0
 fixtures:
   images:
     architecture:
@@ -22,6 +38,11 @@ fixtures:
 decisions:
 - id: titles
   expected_decision: titles
+  expected_signals:
+    agent:
+    - titles-agent
+    context:
+    - titles-context
   objective: A harness's session-title request goes to the free level.
   variants:
   - id: titles_auxiliary
@@ -36,6 +57,9 @@ decisions:
     - agent
 - id: housekeeping
   expected_decision: housekeeping
+  expected_signals:
+    agent:
+    - housekeeping-agent
   objective: A harness's compaction request goes to the fast level.
   variants:
   - id: housekeeping_compaction
@@ -56,6 +80,13 @@ decisions:
     - multi_turn
 - id: escalate
   expected_decision: escalate
+  expected_signals:
+    keywords:
+    - cue-wrong
+    user_feedback:
+    - feedback-wrong-answer
+    turn_relation:
+    - relation-continue-reask-shift-return
   objective: Saying the answer is wrong moves the session up a step.
   variants:
   - id: escalate_wrong
@@ -72,6 +103,11 @@ decisions:
     - multi_turn
 - id: faster
   expected_decision: faster
+  expected_signals:
+    keywords:
+    - cue-speed
+    systemone:
+    - pace:faster
   objective: An explicit ask for speed moves the session down a step.
   variants:
   - id: faster_quickly
@@ -88,6 +124,11 @@ decisions:
     - multi_turn
 - id: another-approach
   expected_decision: another-approach
+  expected_signals:
+    keywords:
+    - cue-wrong
+    user_feedback:
+    - feedback-want-different
   objective: Asking for a different approach moves to the next model on the same step.
   variants:
   - id: another_approach
@@ -104,6 +145,9 @@ decisions:
     - multi_turn
 - id: deeper
   expected_decision: deeper
+  expected_signals:
+    systemone:
+    - pace:deeper
   objective: An explicit ask for more careful reasoning moves the session up a step.
   variants:
   - id: deeper_think_harder
@@ -120,6 +164,9 @@ decisions:
     - multi_turn
 - id: keep-satisfied
   expected_decision: keep-satisfied
+  expected_signals:
+    keywords:
+    - cue-satisfied
   objective: Approval that continues the same kind of work keeps the session where it is.
   variants:
   - id: keep_satisfied
@@ -135,6 +182,9 @@ decisions:
     - multi_turn
 - id: escalate-reask
   expected_decision: escalate-reask
+  expected_signals:
+    turn_relation:
+    - relation-reask
   objective: Asking for the same thing again moves the session up a step.
   variants:
   - id: escalate_reask
@@ -151,6 +201,11 @@ decisions:
     - multi_turn
 - id: keep-clarify
   expected_decision: keep-clarify
+  expected_signals:
+    user_feedback:
+    - feedback-need-clarification
+    turn_relation:
+    - relation-continue-reask-shift
   objective: A question about the last answer keeps the session where it is.
   variants:
   - id: keep_clarify
@@ -167,6 +222,11 @@ decisions:
     - multi_turn
 - id: keep
   expected_decision: keep
+  expected_signals:
+    systemone:
+    - same-kind
+    turn_relation:
+    - relation-continue
   objective: The next step of the same kind of work keeps the session where it is.
   variants:
   - id: keep_same_work
@@ -182,6 +242,10 @@ decisions:
     - multi_turn
 - id: plan-hard
   expected_decision: plan-hard
+  expected_signals:
+    systemone:
+    - role:plan
+    - complexity:hard
   objective: Hard planning or design starts on its own level and effort.
   variants:
   - id: plan_hard
@@ -193,16 +257,47 @@ decisions:
     - language:en
 - id: plan
   expected_decision: plan
+  expected_signals:
+    systemone:
+    - role:plan
   objective: Planning starts on its own level and effort.
   variants:
   - id: plan
     messages:
     - role: user
       content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    tools:
+    - type: function
+      function:
+        name: read_file
+        description: Read a file from the workspace.
+        parameters:
+          type: object
+          properties:
+            path:
+              type: string
+          required:
+          - path
+    - type: function
+      function:
+        name: run_command
+        description: Run a shell command in the workspace.
+        parameters:
+          type: object
+          properties:
+            command:
+              type: string
+          required:
+          - command
     tags:
     - language:en
+    - tools
 - id: review-hard
   expected_decision: review-hard
+  expected_signals:
+    systemone:
+    - role:judge
+    - complexity:hard
   objective: A hard review starts on its own level and effort.
   variants:
   - id: review_hard
@@ -214,6 +309,9 @@ decisions:
     - language:en
 - id: review
   expected_decision: review
+  expected_signals:
+    systemone:
+    - role:judge
   objective: A review starts on its own level and effort.
   variants:
   - id: review
@@ -224,6 +322,10 @@ decisions:
     - language:en
 - id: implement-hard
   expected_decision: implement-hard
+  expected_signals:
+    systemone:
+    - role:work
+    - complexity:hard
   objective: Hard work starts on its own level and effort.
   variants:
   - id: implement_hard
@@ -235,6 +337,14 @@ decisions:
     - language:en
 - id: pictures-free
   expected_decision: pictures-free
+  expected_signals:
+    input_modality:
+    - images
+    context:
+    - pictures-free-context
+    systemone:
+    - role:ask
+    - complexity:easy
   objective: A simple question about a picture, in a short context, goes to the free vision models.
   variants:
   - id: pictures_free
@@ -250,6 +360,9 @@ decisions:
     - image
 - id: pictures
   expected_decision: pictures
+  expected_signals:
+    input_modality:
+    - images
   objective: Other requests with a picture go to the vision models.
   variants:
   - id: pictures
@@ -265,6 +378,12 @@ decisions:
     - image
 - id: quick-free
   expected_decision: quick-free
+  expected_signals:
+    context:
+    - quick-free-context
+    systemone:
+    - role:ask
+    - complexity:easy
   objective: A simple question in a short context goes to the free level.
   variants:
   - id: quick_free
@@ -275,6 +394,9 @@ decisions:
     - language:en
 - id: quick-medium
   expected_decision: quick-medium
+  expected_signals:
+    systemone:
+    - role:ask
   objective: A question that needs some reasoning goes to its own level.
   variants:
   - id: quick_medium
@@ -285,6 +407,9 @@ decisions:
     - language:en
 - id: quick
   expected_decision: quick
+  expected_signals:
+    systemone:
+    - role:ask
   objective: A simple question in a long context goes to the quick level.
   variants:
   - id: quick_long_context
@@ -309,7 +434,7 @@ decisions:
     tags:
     - language:en
     - multi_turn
-    - long_context
+    - stress:long-input
 - id: implement
   expected_decision: implement
   objective: Any other work starts on the default level.
@@ -318,5 +443,30 @@ decisions:
     messages:
     - role: user
       content: Write a short follow-up email to a customer who attended our webinar.
+    tools:
+    - type: function
+      function:
+        name: read_file
+        description: Read a file from the workspace.
+        parameters:
+          type: object
+          properties:
+            path:
+              type: string
+          required:
+          - path
+    - type: function
+      function:
+        name: run_command
+        description: Run a shell command in the workspace.
+        parameters:
+          type: object
+          properties:
+            command:
+              type: string
+          required:
+          - command
     tags:
     - language:en
+    - tools
+    - fallback
