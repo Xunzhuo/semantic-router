@@ -4,7 +4,7 @@
     python3 recipes/tools/build.py schema --out DIR      # one JSON Schema per layer, from taxonomy.yaml
     python3 recipes/tools/build.py facts --out FILE      # the decision models with their runtime facts
     python3 recipes/tools/build.py index --out FILE      # everything the site reads, in one JSON file
-    python3 recipes/tools/build.py dsl [--check]         # each routing recipe's recipe.dsl, from its policy
+    python3 recipes/tools/build.py dsl [--check]         # each routing recipe's recipe.dsl, with its defaults
     python3 recipes/tools/build.py bundles --out DIR     # five-file bundles for recipe conformance
     python3 recipes/tools/build.py record SET --url URL --model ID --platform P   # a judgment set's sample answer
 
@@ -295,37 +295,23 @@ def index(tree: compose.Recipes | None = None) -> dict[str, Any]:
     }
 
 
-def policy(tree: compose.Recipes, recipe_id: str) -> dict[str, Any]:
-    """A recipe's routing policy as a Router config with no models: what recipe.dsl shows."""
-    recipe = tree.recipe(recipe_id)
-    dm = tree.decision_model(recipe["decision_model"]["default"])
-    return {
-        "version": compose.CONFIG_VERSION,
-        "entrypoints": [{"model_names": [recipe["entrypoint"]], "recipe": recipe["id"], "default": True}],
-        "recipes": [recipe["recipe"]],
-        "global": {
-            "router": recipe.get("router") or {},
-            "model_catalog": {
-                "deployments": {compose.DECISION_DEPLOYMENT: {"provider": "model_runtime", "artifact": dm["model"]["model_id"]}},
-                "system": {"decision_model": {"deployment": compose.DECISION_DEPLOYMENT}},
-            },
-        },
-    }
-
-
 def decompile(config: dict[str, Any], workdir: Path, sr_dsl: Path) -> str:
     """The Router's own DSL for a config, by sr-dsl decompile."""
     workdir.mkdir(parents=True, exist_ok=True)
     source, target = workdir / "config.yaml", workdir / "recipe.dsl"
     source.write_text(compose.render(config), encoding="utf-8")
-    subprocess.run([str(sr_dsl), "decompile", "-o", str(target), str(source)], check=True, capture_output=True, text=True)
+    run = subprocess.run([str(sr_dsl), "decompile", "-o", str(target), str(source)], capture_output=True, text=True)
+    if run.returncode != 0:
+        raise compose.RecipeError(f"sr-dsl decompile {source}: {(run.stderr or run.stdout).strip()}")
     return target.read_text(encoding="utf-8")
 
 
 def dsl(tree: compose.Recipes, sr_dsl: Path, workdir: Path, check: bool) -> int:
+    """Each recipe.dsl: the recipe composed with its default style and decision model on CPU, in the Router's DSL.
+    Levels have no DSL form, so the file shows the models the default style puts on them."""
     stale = []
     for rid in tree.routing:
-        text = decompile(policy(tree, rid), workdir / rid, sr_dsl)
+        text = decompile(tree.compose(rid, platform="cpu"), workdir / rid, sr_dsl)
         path = tree.root / "routing" / rid / "recipe.dsl"
         if check:
             if not path.is_file() or path.read_text(encoding="utf-8") != text:
