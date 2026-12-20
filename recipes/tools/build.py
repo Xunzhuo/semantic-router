@@ -338,7 +338,9 @@ def metadata(recipe: dict[str, Any], style: str) -> dict[str, Any]:
     }
 
 
-def bundles(tree: compose.Recipes, out: Path, sr_dsl: Path, decision_model: str | None, platform: str | None, all_styles: bool) -> int:
+def bundles(
+    tree: compose.Recipes, out: Path, sr_dsl: Path, workdir: Path, decision_model: str | None, platform: str | None, all_styles: bool
+) -> int:
     """One five-file bundle per recipe and style, in the shape recipe conformance discovers."""
     for rid, recipe in tree.routing.items():
         styles = recipe["packs"]["supported"] if all_styles else [recipe["packs"]["default"]]
@@ -348,7 +350,7 @@ def bundles(tree: compose.Recipes, out: Path, sr_dsl: Path, decision_model: str 
             directory.mkdir(parents=True, exist_ok=True)
             config = tree.compose(rid, style, decision_model, platform)
             (directory / "config.yaml").write_text(compose.render(config), encoding="utf-8")
-            (directory / "recipe.dsl").write_text(decompile(config, out / ".work" / name, sr_dsl), encoding="utf-8")
+            (directory / "recipe.dsl").write_text(decompile(config, workdir / name, sr_dsl), encoding="utf-8")
             (directory / "metadata.yaml").write_text(yaml.safe_dump(metadata(recipe, style), sort_keys=False), encoding="utf-8")
             (directory / "README.md").write_bytes((tree.root / "routing" / rid / "README.md").read_bytes())
             probes = compose._load(tree.root / "routing" / rid / "probes.yaml")
@@ -405,6 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("bundles")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--sr-dsl", type=Path, default=SR_DSL)
+    p.add_argument("--work", type=Path, default=REPO / ".agent-harness" / "recipes" / "bundles")
     p.add_argument("--decision-model")
     p.add_argument("--platform")
     p.add_argument("--all-styles", action="store_true", help="every supported style, not only each recipe's default")
@@ -428,7 +431,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "dsl":
             return dsl(tree, args.sr_dsl, args.work, args.check)
         elif args.command == "bundles":
-            return bundles(tree, args.out, args.sr_dsl, args.decision_model, args.platform, args.all_styles)
+            return bundles(tree, args.out, args.sr_dsl, args.work, args.decision_model, args.platform, args.all_styles)
         elif args.command == "record":
             print(json.dumps(record(tree, args.set, args.url, args.model, args.platform, args.date), indent=2, ensure_ascii=False))
     except compose.RecipeError as error:
