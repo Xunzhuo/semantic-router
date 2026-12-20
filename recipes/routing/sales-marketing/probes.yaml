@@ -173,7 +173,7 @@ decisions:
       content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
         weeks from the launch date.'
     - role: user
-      content: Think harder about the audience and double-check your reasoning before you answer.
+      content: Think harder and double-check your reasoning before you answer.
     tags:
     - language:en
     - multi_turn
@@ -303,7 +303,7 @@ decisions:
   - id: plan
     messages:
     - role: user
-      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+      content: Plan the social posts for next week's webinar.
     tools:
     - type: function
       function:
@@ -454,7 +454,7 @@ decisions:
   - id: quick_medium
     messages:
     - role: user
-      content: Why does a free trial often convert better than a discount?
+      content: What is the difference between multi-touch and last-click attribution, and when does each mislead?
     tags:
     - language:en
 - id: quick
