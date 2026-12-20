@@ -273,7 +273,7 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "harness": {"enum": ["claude_code", "codex", "opencode", "deepseek_harness", "cursor", "openclaw", "antigravity"]},
+        "harness": {"enum": ["claude_code", "codex", "opencode", "deepseek_harness", "openclaw", "antigravity"]},
         "role": {"enum": ["main", "subagent"]},
         "type": {"type": "string", "minLength": 1, "maxLength": 128},
         "request_class": {"enum": ["main", "subagent", "workflow", "compaction", "auxiliary"]}
