@@ -5,8 +5,8 @@ id: agent-turn-reading
 title: Agent turn reading
 summary: 'What an agent''s user instruction asks for: its role, complexity, relation to the session, feedback on the last
   answer, pace and task type, in one call.'
-description: The questions vLLM-SR's routing recipes ask of every user instruction, as one System One request. A gateway other
-  than the Router can ask them to route an agent session by the same readings.
+description: The questions vLLM-SR's routing recipes ask of every user instruction, as one System One request. Another router
+  or proxy can ask them to route an agent session by the same readings.
 requires:
   question_types:
   - choice
