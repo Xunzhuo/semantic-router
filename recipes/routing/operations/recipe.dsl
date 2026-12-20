@@ -398,7 +398,8 @@ RECIPE operations (description = "Plans and spreadsheet models are worked out on
   ROUTE plan-hard (description = "Hard planning and design", on_unknown = "no_match") {
     PRIORITY 210
     WHEN systemone("role", label: "plan") AND systemone("complexity", label: "hard")
-    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high")
+    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high"),
+          "openai/gpt-6.2-astra" (reasoning = true, effort = "high")
     PLUGIN request_params {
       default_max_tokens: 128000
     }
@@ -410,7 +411,8 @@ RECIPE operations (description = "Plans and spreadsheet models are worked out on
   ROUTE plan (description = "Planning and design", on_unknown = "no_match") {
     PRIORITY 200
     WHEN systemone("role", label: "plan")
-    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high")
+    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high"),
+          "openai/gpt-6.2-astra" (reasoning = true, effort = "high")
     PLUGIN request_params {
       default_max_tokens: 128000
     }
@@ -448,7 +450,8 @@ RECIPE operations (description = "Plans and spreadsheet models are worked out on
   ROUTE implement-hard (description = "Hard implementation", on_unknown = "no_match") {
     PRIORITY 170
     WHEN systemone("role", label: "work") AND systemone("complexity", label: "hard")
-    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high")
+    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high"),
+          "openai/gpt-6.2-astra" (reasoning = true, effort = "high")
     PLUGIN request_params {
       default_max_tokens: 128000
     }

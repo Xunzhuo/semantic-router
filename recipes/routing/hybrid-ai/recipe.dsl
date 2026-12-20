@@ -217,19 +217,22 @@ RECIPE hybrid-ai (description = "Sovereign by default: simple, everyday and priv
   ROUTE housekeeping (description = "Compactions, on the fast level") {
     PRIORITY 320
     WHEN agent("housekeeping-agent")
-    MODEL "google/gemma-4-26b-a4b-it" (reasoning = true)
+    MODEL "google/gemma-4-26b-a4b-it" (reasoning = true),
+          "google/gemma-4-e4b-it" (reasoning = true)
   }
 
   ROUTE private-hard (description = "Hard private work: the local levels' top step", on_unknown = "match") {
     PRIORITY 310
     WHEN (systemone("private") OR keyword("private-cue")) AND systemone("complexity", label: "hard")
-    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "medium")
+    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "medium"),
+          "google/gemma-4-26b-a4b-it" (reasoning = true)
   }
 
   ROUTE private (description = "Private work: it stays on the local levels", on_unknown = "match") {
     PRIORITY 300
     WHEN (systemone("private") OR keyword("private-cue"))
-    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "low")
+    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "low"),
+          "google/gemma-4-26b-a4b-it" (reasoning = true)
   }
 
   ROUTE escalate (description = "The last answer was wrong: one step up, the effort first", on_unknown = "no_match") {
@@ -440,7 +443,8 @@ RECIPE hybrid-ai (description = "Sovereign by default: simple, everyday and priv
   ROUTE plan (description = "Planning and design, on the local levels", on_unknown = "no_match") {
     PRIORITY 200
     WHEN systemone("role", label: "plan")
-    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "medium")
+    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "medium"),
+          "google/gemma-4-26b-a4b-it" (reasoning = true)
   }
 
   ROUTE review-hard (description = "Hard reviews and judgement, in the cloud", on_unknown = "no_match") {
@@ -459,7 +463,8 @@ RECIPE hybrid-ai (description = "Sovereign by default: simple, everyday and priv
   ROUTE review (description = "Reviews and judgement, on the local levels", on_unknown = "no_match") {
     PRIORITY 180
     WHEN systemone("role", label: "judge")
-    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "medium")
+    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "medium"),
+          "google/gemma-4-26b-a4b-it" (reasoning = true)
   }
 
   ROUTE implement-hard (description = "Hard implementation, in the cloud", on_unknown = "no_match") {
@@ -499,18 +504,21 @@ RECIPE hybrid-ai (description = "Sovereign by default: simple, everyday and priv
   ROUTE quick-medium (description = "Questions that need some thought", on_unknown = "no_match") {
     PRIORITY 130
     WHEN systemone("role", label: "ask") AND (systemone("complexity", label: "medium") OR systemone("complexity", label: "hard"))
-    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "low")
+    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "low"),
+          "google/gemma-4-26b-a4b-it" (reasoning = true)
   }
 
   ROUTE quick (description = "Quick questions", on_unknown = "no_match") {
     PRIORITY 120
     WHEN systemone("role", label: "ask")
-    MODEL "google/gemma-4-26b-a4b-it" (reasoning = true)
+    MODEL "google/gemma-4-26b-a4b-it" (reasoning = true),
+          "google/gemma-4-e4b-it" (reasoning = true)
   }
 
   ROUTE implement (description = "Implementation") {
     PRIORITY 1
-    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "low")
+    MODEL "qwen/qwen3.8-27b" (reasoning = true, effort = "low"),
+          "google/gemma-4-26b-a4b-it" (reasoning = true)
   }
 
 }

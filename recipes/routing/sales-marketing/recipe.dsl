@@ -382,7 +382,8 @@ RECIPE sales-marketing (description = "Cost first: copy and email are written on
   ROUTE plan-hard (description = "Hard planning and design", on_unknown = "no_match") {
     PRIORITY 210
     WHEN systemone("role", label: "plan") AND systemone("complexity", label: "hard")
-    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high")
+    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high"),
+          "openai/gpt-6.2-astra" (reasoning = true, effort = "high")
     PLUGIN request_params {
       default_max_tokens: 128000
     }
@@ -407,7 +408,8 @@ RECIPE sales-marketing (description = "Cost first: copy and email are written on
   ROUTE review-hard (description = "Hard reviews and judgement", on_unknown = "no_match") {
     PRIORITY 190
     WHEN systemone("role", label: "judge") AND systemone("complexity", label: "hard")
-    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high")
+    MODEL "anthropic/claude-opus-5.5" (reasoning = true, effort = "high"),
+          "openai/gpt-6.2-astra" (reasoning = true, effort = "high")
     PLUGIN request_params {
       default_max_tokens: 128000
     }
