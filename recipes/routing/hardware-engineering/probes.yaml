@@ -366,8 +366,7 @@ decisions:
   - id: review
     messages:
     - role: user
-      content: 'Review this schematic note: the 3.3 V LDO feeds the ADC reference directly, with one 100 nF capacitor and
-        no ferrite.'
+      content: 'Review this pin list for typos: VCC, GND, SDA, SLC, MOSI, MISO.'
     tags:
     - language:en
 - id: implement-hard
