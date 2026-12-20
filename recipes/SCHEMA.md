@@ -14,7 +14,8 @@ The one vocabulary every other file draws from.
 | --- | --- |
 | `levels` | The levels a routing recipe climbs, cheapest first: `free`, `fast`, `general`, `strong`, `max` |
 | `efforts` | Reasoning efforts, lowest first: `none` to `max` |
-| `scenarios` | The groups routing recipes are listed under |
+| `categories` | The groups routing recipes are listed under |
+| `scenarios` | What each routing recipe is for, one per recipe |
 | `deployments` | Where a style's models run: `cloud`, `self-hosted`, `hybrid` |
 | `platforms` | Where a decision model runs, with the `vllm-sr serve --platform` value and the Router's device: `cpu`, `amd` (`rocm`), `nvidia` (`cuda`) |
 | `hardware` | Hardware ids, `cpu` and the GPUs from [vLLM recipes](https://github.com/vllm-project/recipes)' taxonomy, each with its platform |
@@ -42,7 +43,8 @@ id: software-engineering
 title: Software Engineering
 summary: One line for the recipe's card.
 description: The recipe in two or three sentences; also the recipe's description in the Router config.
-scenario: engineering                    # taxonomy.scenarios
+category: engineering                    # taxonomy.categories
+scenario: software-engineering           # taxonomy.scenarios
 tags: [agent-native, coding]
 version: 1.0.0
 date_added: "2026-12-20"
@@ -55,8 +57,8 @@ packs:
   default: frontier-api                  # the recommendation style the recipe opens with
   supported: [frontier-api, open-weights, hybrid-ai]
 decision_model:
-  default: vllm-sr/d3-mini
-  validated: [vllm-sr/d3-mini]           # the decision models the probes pass with on CPU
+  default: {cpu: vllm-sr/d3-mini, gpu: vllm-sr/d3-flash}   # gpu covers amd and nvidia
+  validated: [vllm-sr/d3-mini, vllm-sr/d3-flash]           # the decision models the probes pass with on CPU
   judgment: agent-turn-reading           # the questions it answers: a judgment set
 ladder:                                  # the recipe's steps, cheapest first
   - {model: free}
@@ -80,7 +82,8 @@ past the end takes the level's last model. A **step** is a slot at an effort, wi
 A **binding** says where a decision takes its models:
 
 - `{start: <level>, effort: <effort>}`: the step a task starts at, the level's step at that effort, else the level's
-  first step; a level without steps starts on the nearest level below that has one, else above.
+  first step; a level without steps starts on the nearest level below that has one, else above. `failover: [<slot>]`
+  adds failover slots after the step's own, for a step that names one model.
 - `{ladder: true}`: the whole ladder, each step on its own rung, for decisions that move a session (up, down, keep,
   next model).
 - `{pool: <name>}`: the style's named pool, such as `free-tier` or `vision`.
@@ -143,10 +146,12 @@ composed config reaches it on; `local: true` marks a model that runs on the user
    takes (that effort, else the highest it takes below it, else its lowest); a ladder's models carry their rung.
 3. A decision gets the `request_params` plugin with the smallest output limit of its models, the `prompt_cache`
    plugin when one of them speaks Messages, and the recipe's `failover` policy when it has several models.
-4. `providers.models` has an entry per bound model: its catalog id, `api_format` for Responses and Messages models,
-   and a backend: the provider with its key reference, or `host.docker.internal:<port>` for a self-hosted model.
+4. `providers.models` has an entry per bound model: its catalog id, its `api_format`, no total timeout (an agent's
+   calls stream for minutes; the idle timeout still ends a stalled one), and a backend: the provider with its key
+   reference, or `host.docker.internal:<port>` for a self-hosted model.
 5. The decision model is the config's one System One deployment (`provider: model_runtime`, its artifact, and the
-   platform's device; with no platform the Router picks).
+   platform's device; with no platform the Router picks). Unless one is named, it's the recipe's default for the
+   platform: `gpu` on amd or nvidia, else `cpu` (`Recipes.default_decision_model`).
 6. One listener on port 8899; the entrypoint maps the recipe's model name and `vllm-sr/auto` to the recipe.
 
 The same inputs always give the same bytes, so the site's files, the CLI's and CI's are identical. `setup()` gives the
@@ -218,6 +223,7 @@ schema: vllm-sr/harness/v1
 id: codex                                # the vllm-sr connect target
 router_id: codex                         # taxonomy.router_harnesses, or null when the Router doesn't recognize it
 title: Codex CLI
+name: Codex                              # optional: its name in a sentence, when the title is longer
 vendor: OpenAI
 homepage: https://github.com/openai/codex
 protocol: responses                      # taxonomy.protocols
@@ -225,9 +231,16 @@ identity: How the harness names its session and subagents.
 connect: {command: vllm-sr connect codex --check, undo: vllm-sr connect codex --undo}
 docs: https://vllm-sr.ai/docs/installation/agent-harness
 verified_with: [Codex CLI 0.166.0]
+router:                                  # what it needs from the Router
+  logins: {openai: {}}
+  identity: {session: session-id, agent: thread-id}
+  lossy: [...]                           # translation losses to accept, and why
+  defaults: [...]                        # request defaults, such as an output limit toward some backends
+  services: [...]                        # Router services it calls, such as response_api
 ```
 
-A harness that `vllm-sr connect` can't configure has `manual` steps instead of `connect`.
+A harness that `vllm-sr connect` can't configure has `manual` steps instead of `connect`. `vllm-sr connect`'s
+configuration check reads `router`, and the composer writes configs that satisfy it for every harness.
 
 ## What the tools generate
 
