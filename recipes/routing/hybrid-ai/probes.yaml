@@ -67,11 +67,9 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
         and test both paths.'
     - role: user
@@ -86,8 +84,11 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
+    - role: assistant
+      content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
+        and test both paths.'
     - role: user
       content: 'That''s wrong: when the timeout fires, the worker leaks its connection. Fix it.'
     tags:
@@ -99,8 +100,11 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
+    - role: assistant
+      content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
+        and test both paths.'
     - role: user
       content: 'Just the answer, quickly: which file do I change? One line.'
     tags:
@@ -112,8 +116,11 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
+    - role: assistant
+      content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
+        and test both paths.'
     - role: user
       content: 'Try another approach: do it without adding a new dependency.'
     tags:
@@ -125,8 +132,11 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
+    - role: assistant
+      content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
+        and test both paths.'
     - role: user
       content: Think harder about the edge cases and double-check your reasoning before you answer.
     tags:
@@ -138,11 +148,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Implement the timeout in runner.py.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: runner.py now cancels the job after the timeout.'
     - role: user
       content: Perfect, that works. Go on.
@@ -155,8 +163,11 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
+    - role: assistant
+      content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
+        and test both paths.'
     - role: user
       content: Go through that once more.
     tags:
@@ -168,8 +179,11 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
+    - role: assistant
+      content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
+        and test both paths.'
     - role: user
       content: What do you mean by cancelling the worker's context?
     tags:
@@ -181,8 +195,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Implement the timeout in runner.py.
+    - role: assistant
+      content: 'Done: runner.py now cancels the job after the timeout.'
     - role: user
       content: Also handle a timeout of zero in the same function.
     tags:

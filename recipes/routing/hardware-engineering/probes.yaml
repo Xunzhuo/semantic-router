@@ -43,12 +43,10 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
         interface.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
         SPI and USB in that order.'
     - role: user
@@ -63,8 +61,12 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
+        interface.'
+    - role: assistant
+      content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
+        SPI and USB in that order.'
     - role: user
       content: 'That''s wrong: the USB PHY needs its clock before the core rail comes up. Fix the sequence.'
     tags:
@@ -76,8 +78,12 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
+        interface.'
+    - role: assistant
+      content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
+        SPI and USB in that order.'
     - role: user
       content: 'Just the answer, quickly: which rail comes up first? One line.'
     tags:
@@ -89,8 +95,12 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
+        interface.'
+    - role: assistant
+      content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
+        SPI and USB in that order.'
     - role: user
       content: 'Try another approach: do the bring-up without the JTAG probe.'
     tags:
@@ -102,8 +112,12 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
+        interface.'
+    - role: assistant
+      content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
+        SPI and USB in that order.'
     - role: user
       content: Think harder about the failure cases and double-check your reasoning before you answer.
     tags:
@@ -115,11 +129,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the device-tree entry for the temperature sensor on I2C bus 1 at address 0x48.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the entry declares the sensor at 0x48 on i2c1 with its compatible string.'
     - role: user
       content: Perfect, that works. Go on.
@@ -132,8 +144,12 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
+        interface.'
+    - role: assistant
+      content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
+        SPI and USB in that order.'
     - role: user
       content: Go through that once more.
     tags:
@@ -145,8 +161,12 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the bring-up of our new sensor board: the power sequencing, the clock checks and the order we test each
+        interface.'
+    - role: assistant
+      content: 'Here is a plan: bring up the rails in sequence and check each one, verify the reference clock, then test I2C,
+        SPI and USB in that order.'
     - role: user
       content: What do you mean by verifying the reference clock?
     tags:
@@ -158,8 +178,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the device-tree entry for the temperature sensor on I2C bus 1 at address 0x48.
+    - role: assistant
+      content: 'Done: the entry declares the sensor at 0x48 on i2c1 with its compatible string.'
     - role: user
       content: Also add the entry for the second sensor at 0x49 on the same bus.
     tags:

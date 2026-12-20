@@ -43,11 +43,9 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
         then roll out by department with a rollback per group.'
     - role: user
@@ -62,8 +60,11 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
+    - role: assistant
+      content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
+        then roll out by department with a rollback per group.'
     - role: user
       content: 'That''s wrong: the pilot group can''t sign in because the identity provider has no device certificates yet.
         Fix it.'
@@ -76,8 +77,11 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
+    - role: assistant
+      content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
+        then roll out by department with a rollback per group.'
     - role: user
       content: 'Just the answer, quickly: which group goes first? One line.'
     tags:
@@ -89,8 +93,11 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
+    - role: assistant
+      content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
+        then roll out by department with a rollback per group.'
     - role: user
       content: 'Try another approach: do it without a pilot group.'
     tags:
@@ -102,8 +109,11 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
+    - role: assistant
+      content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
+        then roll out by department with a rollback per group.'
     - role: user
       content: Think harder about what could break and double-check your reasoning before you answer.
     tags:
@@ -115,11 +125,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the script that joins a laptop to the domain.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the script joins the laptop and moves it to the right OU.'
     - role: user
       content: Perfect, that works. Go on.
@@ -132,8 +140,11 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
+    - role: assistant
+      content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
+        then roll out by department with a rollback per group.'
     - role: user
       content: Go through that once more.
     tags:
@@ -145,8 +156,11 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we roll out single sign-on to our 300 laptops: the identity provider, the pilot group and the rollback.'
+    - role: assistant
+      content: 'Here is a plan: connect the identity provider, enroll a pilot group of 20, watch the sign-in logs for a week,
+        then roll out by department with a rollback per group.'
     - role: user
       content: What do you mean by a rollback per group?
     tags:
@@ -158,8 +172,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the script that joins a laptop to the domain.
+    - role: assistant
+      content: 'Done: the script joins the laptop and moves it to the right OU.'
     - role: user
       content: Also make the same script set the time zone.
     tags:

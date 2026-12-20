@@ -356,13 +356,13 @@ def bundles(
             config = tree.compose(rid, style, decision_model, platform)
             (directory / "config.yaml").write_text(compose.render(config), encoding="utf-8")
             (directory / "recipe.dsl").write_text(decompile(config, workdir / name, sr_dsl), encoding="utf-8")
-            (directory / "metadata.yaml").write_text(yaml.safe_dump(metadata(recipe, style), sort_keys=False), encoding="utf-8")
+            (directory / "metadata.yaml").write_text(compose.dump(metadata(recipe, style)), encoding="utf-8")
             (directory / "README.md").write_bytes((tree.root / "routing" / rid / "README.md").read_bytes())
             probes = compose._load(tree.root / "routing" / rid / "probes.yaml")
             probes["name"] = name
             relative = directory.relative_to(REPO).as_posix()
             probes["routing_assets"] = {"yaml": f"{relative}/config.yaml", "dsl": f"{relative}/recipe.dsl"}
-            (directory / "probes.yaml").write_text(yaml.safe_dump(probes, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
+            (directory / "probes.yaml").write_text(compose.dump(probes), encoding="utf-8")
             catalog.append(f"- [{name}]({name}/README.md)")
     (out / "README.md").write_text("\n".join(catalog) + "\n", encoding="utf-8")
     return 0
@@ -395,7 +395,7 @@ def record(tree: compose.Recipes, set_id: str, url: str, model: str, platform: s
     if answer.get("spans"):
         sample["spans"] = _rounded(answer["spans"])
     text = path.read_text(encoding="utf-8").split("\nsample:\n", 1)[0].rstrip("\n") + "\n"
-    path.write_text(text + yaml.safe_dump({"sample": sample}, sort_keys=False, allow_unicode=True, width=120), encoding="utf-8")
+    path.write_text(text + compose.dump({"sample": sample}), encoding="utf-8")
     return sample
 
 

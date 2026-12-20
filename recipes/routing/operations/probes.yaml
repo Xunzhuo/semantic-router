@@ -43,11 +43,9 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
         a lead per zone.'
     - role: user
@@ -62,8 +60,11 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
     - role: user
       content: 'That''s wrong: we can''t freeze inbound during the holiday peak. Fix the timeline.'
     tags:
@@ -75,8 +76,11 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
     - role: user
       content: 'Just the answer, quickly: which zone moves first? One line.'
     tags:
@@ -88,8 +92,11 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
     - role: user
       content: 'Try another approach: do it without any downtime.'
     tags:
@@ -101,8 +108,11 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
     - role: user
       content: Think harder about the risks and double-check your reasoning before you answer.
     tags:
@@ -114,11 +124,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the move list for zone A.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the list covers every rack in zone A with its destination.'
     - role: user
       content: Perfect, that works. Go on.
@@ -131,8 +139,11 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
     - role: user
       content: Go through that once more.
     tags:
@@ -144,8 +155,11 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
     - role: user
       content: What do you mean by fast stock?
     tags:
@@ -157,8 +171,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the move list for zone A.
+    - role: assistant
+      content: 'Done: the list covers every rack in zone A with its destination.'
     - role: user
       content: Also write the move list for zone B in the same format.
     tags:

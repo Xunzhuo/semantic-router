@@ -43,11 +43,9 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
         weeks from the launch date.'
     - role: user
@@ -62,8 +60,11 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
+        weeks from the launch date.'
     - role: user
       content: 'That''s wrong: our IT buyers don''t read paid social. Fix the channels.'
     tags:
@@ -75,8 +76,11 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
+        weeks from the launch date.'
     - role: user
       content: 'Just the answer, quickly: which channel first? One line.'
     tags:
@@ -88,8 +92,11 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
+        weeks from the launch date.'
     - role: user
       content: 'Try another approach: do it without a paid budget.'
     tags:
@@ -101,8 +108,11 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
+        weeks from the launch date.'
     - role: user
       content: Think harder about the audience and double-check your reasoning before you answer.
     tags:
@@ -114,11 +124,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the webinar invitation email.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the email covers the topic, the date and the sign-up link.'
     - role: user
       content: Perfect, that works. Go on.
@@ -131,8 +139,11 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
+        weeks from the launch date.'
     - role: user
       content: Go through that once more.
     tags:
@@ -144,8 +155,11 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan our launch campaign for the new product: the audiences, the channels and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: target developers and IT buyers, use email, a webinar and paid social, and run it over six
+        weeks from the launch date.'
     - role: user
       content: What do you mean by IT buyers?
     tags:
@@ -157,8 +171,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the webinar invitation email.
+    - role: assistant
+      content: 'Done: the email covers the topic, the date and the sign-up link.'
     - role: user
       content: Also write the reminder email for the day before.
     tags:

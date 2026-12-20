@@ -467,8 +467,20 @@ def harness(harness_id: str) -> dict[str, Any]:
     return default().harness(harness_id)
 
 
+class _Dumper(yaml.SafeDumper):
+    """Writes shared values out in full: the Router and recipe conformance read configs without anchors."""
+
+    def ignore_aliases(self, data: Any) -> bool:
+        return True
+
+
+def dump(data: Any) -> str:
+    """YAML as every recipes tool writes it."""
+    return yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=120)
+
+
 def render(config: dict[str, Any]) -> str:
-    return yaml.safe_dump(config, sort_keys=False, allow_unicode=True, width=120)
+    return dump(config)
 
 
 def combinations(tree: Recipes) -> list[tuple[str, str]]:

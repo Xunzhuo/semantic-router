@@ -44,12 +44,10 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
         criteria, the test data and the timeline.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
         weeks, and review the results with the customer.'
     - role: user
@@ -64,8 +62,12 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
+        criteria, the test data and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
+        weeks, and review the results with the customer.'
     - role: user
       content: 'That''s wrong: the customer can''t share production data, even anonymized. Fix the test data.'
     tags:
@@ -77,8 +79,12 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
+        criteria, the test data and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
+        weeks, and review the results with the customer.'
     - role: user
       content: 'Just the answer, quickly: how long does the POC run? One line.'
     tags:
@@ -90,8 +96,12 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
+        criteria, the test data and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
+        weeks, and review the results with the customer.'
     - role: user
       content: 'Try another approach: do it without replaying their traffic.'
     tags:
@@ -103,8 +113,12 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
+        criteria, the test data and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
+        weeks, and review the results with the customer.'
     - role: user
       content: Think harder about the risks and double-check your reasoning before you answer.
     tags:
@@ -116,11 +130,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the success criteria for the proof of concept.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the criteria cover latency, cost and uptime.'
     - role: user
       content: Perfect, that works. Go on.
@@ -133,8 +145,12 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
+        criteria, the test data and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
+        weeks, and review the results with the customer.'
     - role: user
       content: Go through that once more.
     tags:
@@ -146,8 +162,12 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
+        criteria, the test data and the timeline.'
+    - role: assistant
+      content: 'Here is a plan: agree on latency and cost targets, replay a week of anonymized traffic shapes, run for two
+        weeks, and review the results with the customer.'
     - role: user
       content: What do you mean by traffic shapes?
     tags:
@@ -159,8 +179,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the success criteria for the proof of concept.
+    - role: assistant
+      content: 'Done: the criteria cover latency, cost and uptime.'
     - role: user
       content: Also write the exit criteria in the same format.
     tags:

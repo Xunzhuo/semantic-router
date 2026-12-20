@@ -43,12 +43,10 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
         search terms and how we screen papers.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
         then read the full texts that pass.'
     - role: user
@@ -63,8 +61,12 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
+        search terms and how we screen papers.'
+    - role: assistant
+      content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
+        then read the full texts that pass.'
     - role: user
       content: 'That''s wrong: PubMed doesn''t index most arXiv preprints. Fix the source list.'
     tags:
@@ -76,8 +78,12 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
+        search terms and how we screen papers.'
+    - role: assistant
+      content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
+        then read the full texts that pass.'
     - role: user
       content: 'Just the answer, quickly: which database first? One line.'
     tags:
@@ -89,8 +95,12 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
+        search terms and how we screen papers.'
+    - role: assistant
+      content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
+        then read the full texts that pass.'
     - role: user
       content: 'Try another approach: do it without a keyword search.'
     tags:
@@ -102,8 +112,12 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
+        search terms and how we screen papers.'
+    - role: assistant
+      content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
+        then read the full texts that pass.'
     - role: user
       content: Think harder about the biases and double-check your reasoning before you answer.
     tags:
@@ -115,11 +129,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the inclusion criteria for the review.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the criteria cover the study types, the populations and the years.'
     - role: user
       content: Perfect, that works. Go on.
@@ -132,8 +144,12 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
+        search terms and how we screen papers.'
+    - role: assistant
+      content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
+        then read the full texts that pass.'
     - role: user
       content: Go through that once more.
     tags:
@@ -145,8 +161,12 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan a literature review on retrieval-augmented generation for medical question answering: the sources, the
+        search terms and how we screen papers.'
+    - role: assistant
+      content: 'Here is a plan: search PubMed and arXiv with these terms, screen titles and abstracts against inclusion criteria,
+        then read the full texts that pass.'
     - role: user
       content: What do you mean by screening against inclusion criteria?
     tags:
@@ -158,8 +178,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the inclusion criteria for the review.
+    - role: assistant
+      content: 'Done: the criteria cover the study types, the populations and the years.'
     - role: user
       content: Also write the exclusion criteria in the same format.
     tags:

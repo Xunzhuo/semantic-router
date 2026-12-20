@@ -42,11 +42,9 @@ decisions:
       harness: claude_code
       request_class: compaction
     messages:
-    - &id001
-      role: user
+    - role: user
       content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
-    - &id002
-      role: assistant
+    - role: assistant
       content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
         in December.'
     - role: user
@@ -61,8 +59,11 @@ decisions:
   variants:
   - id: escalate_wrong
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
+    - role: assistant
+      content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
+        in December.'
     - role: user
       content: 'That''s wrong: the board meets in November this year. Fix the deadlines.'
     tags:
@@ -74,8 +75,11 @@ decisions:
   variants:
   - id: faster_quickly
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
+    - role: assistant
+      content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
+        in December.'
     - role: user
       content: 'Just the answer, quickly: when are drafts due? One line.'
     tags:
@@ -87,8 +91,11 @@ decisions:
   variants:
   - id: another_approach
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
+    - role: assistant
+      content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
+        in December.'
     - role: user
       content: 'Try another approach: do it without two review rounds.'
     tags:
@@ -100,8 +107,11 @@ decisions:
   variants:
   - id: deeper_think_harder
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
+    - role: assistant
+      content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
+        in December.'
     - role: user
       content: Think harder about the trade-offs and double-check your reasoning before you answer.
     tags:
@@ -113,11 +123,9 @@ decisions:
   variants:
   - id: keep_satisfied
     messages:
-    - &id003
-      role: user
+    - role: user
       content: Write the budget template for the sales department.
-    - &id004
-      role: assistant
+    - role: assistant
       content: 'Done: the template covers headcount, travel and tools.'
     - role: user
       content: Perfect, that works. Go on.
@@ -130,8 +138,11 @@ decisions:
   variants:
   - id: escalate_reask
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
+    - role: assistant
+      content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
+        in December.'
     - role: user
       content: Go through that once more.
     tags:
@@ -143,8 +154,11 @@ decisions:
   variants:
   - id: keep_clarify
     messages:
-    - *id001
-    - *id002
+    - role: user
+      content: 'Plan next year''s budget process: who submits what, the review rounds and the deadlines.'
+    - role: assistant
+      content: 'Here is a plan: departments submit drafts in October, finance reviews in two rounds, and the board approves
+        in December.'
     - role: user
       content: What do you mean by review rounds?
     tags:
@@ -156,8 +170,10 @@ decisions:
   variants:
   - id: keep_same_work
     messages:
-    - *id003
-    - *id004
+    - role: user
+      content: Write the budget template for the sales department.
+    - role: assistant
+      content: 'Done: the template covers headcount, travel and tools.'
     - role: user
       content: Also write the template for the marketing department in the same format.
     tags:
