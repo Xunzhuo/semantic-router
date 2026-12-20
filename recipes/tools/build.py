@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -389,8 +390,11 @@ def record(tree: compose.Recipes, set_id: str, url: str, model: str, platform: s
     doc = compose._load(path)
     body = json.dumps({"model": model, **doc["request"]}).encode("utf-8")
     request = urllib.request.Request(f"{url.rstrip('/')}/v1/systemone", data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=900) as response:
-        answer = json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=900) as response:
+            answer = json.load(response)
+    except urllib.error.HTTPError as error:
+        raise compose.RecipeError(f"{set_id}: the Engine answered {error.code}: {error.read().decode('utf-8', 'replace')[:2000]}") from None
     sample = {"model": model, "platform": platform, "recorded": day, "answers": _rounded(answer["answers"])}
     if answer.get("spans"):
         sample["spans"] = _rounded(answer["spans"])
