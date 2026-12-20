@@ -13,7 +13,7 @@ acceptance:
   min_probe_pass_rate: 100.0
   min_decision_pass_rate: 100.0
 coverage:
-  min_signal_assertion_percent: 0.0
+  min_signal_assertion_percent: 100.0
   min_projection_assertion_percent: 100.0
   min_algorithm_assertion_percent: 100.0
   min_plugin_assertion_percent: 0.0
@@ -203,6 +203,8 @@ decisions:
   expected_decision: escalate-reask
   expected_algorithm: static
   expected_signals:
+    keywords:
+    - cue-reask
     turn_relation:
     - relation-reask
   objective: Asking for the same thing again moves the session up a step.
