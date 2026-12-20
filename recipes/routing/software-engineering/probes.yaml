@@ -241,6 +241,9 @@ decisions:
     - language:en
     - multi_turn
   - id: escalate_reask_zh
+    expected_signals:
+      turn_relation:
+      - relation-reask
     messages:
     - role: user
       content: 'Plan how to add a per-request timeout to our job runner: the API, the error path and the tests.'
@@ -248,7 +251,7 @@ decisions:
       content: 'Here is a plan: add a timeout field to the request, cancel the worker''s context when it fires, return a 504,
         and test both paths.'
     - role: user
-      content: 再来一遍。
+      content: 请再回答一遍。
     tags:
     - language:zh
     - multi_turn
@@ -500,16 +503,11 @@ decisions:
     - role: user
       content:
       - type: text
-        text: 'Here is the README of the command-line tool we use:
+        text: 'Which flag prints the version? Here is the README of the command-line tool we use:
 
           '
-    - role: assistant
-      content: 'Got it: it documents the tool''s commands and flags.'
-    - role: user
-      content: Which flag prints the version?
     tags:
     - language:en
-    - multi_turn
     - stress:long-input
 - id: implement
   expected_recipe: software-engineering

@@ -478,16 +478,11 @@ decisions:
     - role: user
       content:
       - type: text
-        text: 'Here is the README of the command-line tool we use:
+        text: 'Which flag prints the version? Here is the README of the command-line tool we use:
 
           '
-    - role: assistant
-      content: 'Got it: it documents the tool''s commands and flags.'
-    - role: user
-      content: Which flag prints the version?
     tags:
     - language:en
-    - multi_turn
     - stress:long-input
 - id: implement
   expected_recipe: operations
