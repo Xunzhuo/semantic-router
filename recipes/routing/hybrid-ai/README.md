@@ -15,7 +15,8 @@ leaves the local levels.
 - **Levels:** free, fast and general on local models; strong and max in the cloud. The Hybrid AI recommendation style
   suggests models for each; any model can take a level's place.
 - **Decision model:** one System One call reads each user instruction (role, complexity, relation to the session,
-  feedback on the last answer, pace, and whether it carries private data); `vllm-sr/d3-mini` by default.
+  feedback on the last answer, pace, and whether it carries private data); `vllm-sr/d3-mini` by default on a CPU
+  and `vllm-sr/d3-flash` on a GPU.
 - **License:** Apache-2.0.
 
 ## Intended use

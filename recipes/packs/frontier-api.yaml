@@ -6,7 +6,7 @@ summary: Anthropic, OpenAI and Google models through their own APIs.
 description: 'The models the routing recipes recommend for each level, through their publishers'' own APIs: Claude from the fast to the max level, Gemini as each level''s failover, and OpenAI''s top model above Claude''s. A recommendation, not a requirement: any model can take a level''s place.'
 deployment: cloud
 notes:
-  - 'google/gemini-3.5-flash-lite: Gemma 4 31B, self-hosted, is the built-ins'' free level; this style of cloud APIs takes the cheapest Gemini model there'
+  - 'google/gemini-3.5-flash-lite: the recipes were tuned with Gemma 4 31B, self-hosted, on the free level; a style of cloud APIs takes the cheapest Gemini model there'
   - 'openai/gpt-6.2-astra: GPT-6.3 Astra has no card in vLLM-SR''s catalog yet; GPT-6.2 Astra, the model it replaced, takes its place'
 providers:
   anthropic:

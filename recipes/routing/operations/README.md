@@ -11,7 +11,7 @@ Plans and spreadsheet models are worked out on a strong model; requests, reports
 - **Entrypoint:** `vllm-sr/operations`, also served as `vllm-sr/auto` when it is the configuration's only recipe.
 - **Version:** 1.0.0.
 - **Levels:** free, fast, general, strong, max; a recommendation style suggests models for each (Frontier API by default).
-- **Decision model:** one System One call reads each user instruction (role, complexity, relation to the session, feedback on the last answer, pace); `vllm-sr/d3-mini` by default.
+- **Decision model:** one System One call reads each user instruction (role, complexity, relation to the session, feedback on the last answer, pace); `vllm-sr/d3-mini` by default on a CPU and `vllm-sr/d3-flash` on a GPU.
 - **License:** Apache-2.0.
 
 ## Intended use
