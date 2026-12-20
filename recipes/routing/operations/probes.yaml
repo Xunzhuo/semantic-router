@@ -1,0 +1,306 @@
+# Probes for recipe conformance (schema v1). build.py bundles composes the recipe with its default style and
+# decision model and points routing_assets at the bundle. See recipes/SCHEMA.md.
+schema_version: v1
+name: operations
+description: 'Routing probes for the operations recipe: one request per decision, read by the recipe''s validated decision
+  model.'
+router_eval_endpoint: /api/v1/routing/preview
+evaluation:
+  request_timeout_seconds: 300
+  concurrency: 1
+  shards: 4
+acceptance:
+  min_probe_pass_rate: 100.0
+  min_decision_pass_rate: 100.0
+fixtures:
+  images:
+    architecture:
+      description: A small diagram of a client, the Router and two backends, used to send an image with a request.
+      media_type: image/png
+      sha256: sha256:76f8c378648b27757ac72a7ea00f32cc76d4a4240c6e84002a182a0c2de5fde3
+      data_base64: iVBORw0KGgoAAAANSUhEUgAAAPAAAABQCAIAAACoK28rAAACUklEQVR42u3dsU7rMBSAYR6ic5+EJ+G9GVmYkBA7WxkqRZaPcxqSqond71eGS2oqAl8t1+GKl4s0UC++BQJaAloCWgJaQEtAS0BLQEtAC2gJaAloCWgJaAEtAS0BLQEt/Rv0+fWtx2P1N6LT633aq14D+uP70tex8Uf7+fvV47Hxqi8/790dQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw306XS+HtOHFaZpwDSseaYc3xxzBNDllxRPTh+WD1WfteTM0UCXX1s8OXemeqh6nulMMmYH0E2ITVJxZES/ZOTuoCPWm2fyfy95dHfQkd3yM03i5Wsgf57dQOcEb4JuviQeDzqOfAbQzateDXo50HJM36DnFirVAmOXGboanC85VoOOz7PvkiNedbLkyBcPcfZNnqcaPNQMfZwlRzk+ztA52S0z9B01r1hyVFf9sBn6oEuOjWvoQ4Euf7rNJcf2GXpuybHvm8Lyqh+zhj4W6OYux5I9jZu7HEd4U3j9rHwNHXc5mmeSJUf+Mnj8m8LpqpcsFeKyoe9djo72obcc/e5Db/rPeW6sDHZjJc7Qz3BjJc7QQI8AurmGHh50cw0NdPeg53Y5xgY9t8sBdN+gk33ogUEn+9BAdww6v1M4Kuj8TiHQftvOb9sBDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EAD7S/2uepx/k6h1GNAC2gJaAloCWgBLQEtAS0BLQEtoCWgJaAloCWgBbQEtAS0dN/+AM+GJ8ptsLncAAAAAElFTkSuQmCC
+decisions:
+- id: titles
+  expected_decision: titles
+  objective: A harness's session-title request goes to the free level.
+  variants:
+  - id: titles_auxiliary
+    agent:
+      harness: claude_code
+      request_class: auxiliary
+    messages:
+    - role: user
+      content: Write a title of five words or fewer for a conversation about how to move the warehouse to the new site.
+    tags:
+    - language:en
+    - agent
+- id: housekeeping
+  expected_decision: housekeeping
+  objective: A harness's compaction request goes to the fast level.
+  variants:
+  - id: housekeeping_compaction
+    agent:
+      harness: claude_code
+      request_class: compaction
+    messages:
+    - &id001
+      role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    - &id002
+      role: assistant
+      content: 'Here is a plan: move slow stock first, freeze inbound for two days, move fast stock over a weekend, and assign
+        a lead per zone.'
+    - role: user
+      content: Summarize the conversation so far so it can be continued in a new context.
+    tags:
+    - language:en
+    - agent
+    - multi_turn
+- id: escalate
+  expected_decision: escalate
+  objective: Saying the answer is wrong moves the session up a step.
+  variants:
+  - id: escalate_wrong
+    messages:
+    - *id001
+    - *id002
+    - role: user
+      content: 'That''s wrong: we can''t freeze inbound during the holiday peak. Fix the timeline.'
+    tags:
+    - language:en
+    - multi_turn
+- id: faster
+  expected_decision: faster
+  objective: An explicit ask for speed moves the session down a step.
+  variants:
+  - id: faster_quickly
+    messages:
+    - *id001
+    - *id002
+    - role: user
+      content: 'Just the answer, quickly: which zone moves first? One line.'
+    tags:
+    - language:en
+    - multi_turn
+- id: another-approach
+  expected_decision: another-approach
+  objective: Asking for a different approach moves to the next model on the same step.
+  variants:
+  - id: another_approach
+    messages:
+    - *id001
+    - *id002
+    - role: user
+      content: 'Try another approach: do it without any downtime.'
+    tags:
+    - language:en
+    - multi_turn
+- id: deeper
+  expected_decision: deeper
+  objective: An explicit ask for more careful reasoning moves the session up a step.
+  variants:
+  - id: deeper_think_harder
+    messages:
+    - *id001
+    - *id002
+    - role: user
+      content: Think harder about the risks and double-check your reasoning before you answer.
+    tags:
+    - language:en
+    - multi_turn
+- id: keep-satisfied
+  expected_decision: keep-satisfied
+  objective: Approval that continues the same kind of work keeps the session where it is.
+  variants:
+  - id: keep_satisfied
+    messages:
+    - &id003
+      role: user
+      content: Write the move list for zone A.
+    - &id004
+      role: assistant
+      content: 'Done: the list covers every rack in zone A with its destination.'
+    - role: user
+      content: Perfect, that works. Go on.
+    tags:
+    - language:en
+    - multi_turn
+- id: escalate-reask
+  expected_decision: escalate-reask
+  objective: Asking for the same thing again moves the session up a step.
+  variants:
+  - id: escalate_reask
+    messages:
+    - *id001
+    - *id002
+    - role: user
+      content: Go through that once more.
+    tags:
+    - language:en
+    - multi_turn
+- id: keep-clarify
+  expected_decision: keep-clarify
+  objective: A question about the last answer keeps the session where it is.
+  variants:
+  - id: keep_clarify
+    messages:
+    - *id001
+    - *id002
+    - role: user
+      content: What do you mean by fast stock?
+    tags:
+    - language:en
+    - multi_turn
+- id: keep
+  expected_decision: keep
+  objective: The next step of the same kind of work keeps the session where it is.
+  variants:
+  - id: keep_same_work
+    messages:
+    - *id003
+    - *id004
+    - role: user
+      content: Also write the move list for zone B in the same format.
+    tags:
+    - language:en
+    - multi_turn
+- id: plan-hard
+  expected_decision: plan-hard
+  objective: Hard planning or design starts on its own level and effort.
+  variants:
+  - id: plan_hard
+    messages:
+    - role: user
+      content: 'Design the inventory policy for 4,000 parts across three warehouses with uncertain lead times: the safety
+        stock model, the reorder points, and how we prove the service level holds.'
+    tags:
+    - language:en
+- id: plan
+  expected_decision: plan
+  objective: Planning starts on its own level and effort.
+  variants:
+  - id: plan
+    messages:
+    - role: user
+      content: 'Plan how we move our warehouse to the new site: the order of moves, the downtime and who does what.'
+    tags:
+    - language:en
+- id: review-hard
+  expected_decision: review-hard
+  objective: A hard review starts on its own level and effort.
+  variants:
+  - id: review_hard
+    messages:
+    - role: user
+      content: 'Review our capacity study for the new line: the takt time, the bottleneck analysis, the failure assumptions,
+        and whether the throughput we promise holds at peak demand.'
+    tags:
+    - language:en
+- id: review
+  expected_decision: review
+  objective: A review starts on its own level and effort.
+  variants:
+  - id: review
+    messages:
+    - role: user
+      content: 'Review this shift plan: two people cover the dock from 6 a.m. to 10 p.m. with no break cover.'
+    tags:
+    - language:en
+- id: implement-hard
+  expected_decision: implement-hard
+  objective: Hard work starts on its own level and effort.
+  variants:
+  - id: implement_hard
+    messages:
+    - role: user
+      content: Build a scheduling model for our two production lines with changeover times, maintenance windows and due dates,
+        and compare it with the current schedule.
+    tags:
+    - language:en
+- id: pictures-free
+  expected_decision: pictures-free
+  objective: A simple question about a picture, in a short context, goes to the free vision models.
+  variants:
+  - id: pictures_free
+    messages:
+    - role: user
+      content:
+      - type: text
+        text: What is the label of the middle box in this picture?
+      - type: image_fixture
+        fixture: architecture
+    tags:
+    - language:en
+    - image
+- id: pictures
+  expected_decision: pictures
+  objective: Other requests with a picture go to the vision models.
+  variants:
+  - id: pictures
+    messages:
+    - role: user
+      content:
+      - type: text
+        text: Explain step by step how a request flows through the components in this diagram.
+      - type: image_fixture
+        fixture: architecture
+    tags:
+    - language:en
+    - image
+- id: quick-free
+  expected_decision: quick-free
+  objective: A simple question in a short context goes to the free level.
+  variants:
+  - id: quick_free
+    messages:
+    - role: user
+      content: What does SKU stand for?
+    tags:
+    - language:en
+- id: quick-medium
+  expected_decision: quick-medium
+  objective: A question that needs some reasoning goes to its own level.
+  variants:
+  - id: quick_medium
+    messages:
+    - role: user
+      content: Why does a small change in demand cause large swings in orders further up the supply chain?
+    tags:
+    - language:en
+- id: quick
+  expected_decision: quick
+  objective: A simple question in a long context goes to the quick level.
+  variants:
+  - id: quick_long_context
+    generated_text:
+      message_index: 0
+      content_index: 1
+      target_text_bytes: 80000
+      text: '2026-12-19T02:14:07Z INFO deploy step finished in 412 ms; 0 errors, 2 warnings
+
+        '
+    messages:
+    - role: user
+      content:
+      - type: text
+        text: 'Here is last night''s deploy log:
+
+          '
+    - role: assistant
+      content: 'Got it: the deploy finished with no errors and two warnings.'
+    - role: user
+      content: What does FIFO stand for?
+    tags:
+    - language:en
+    - multi_turn
+    - long_context
+- id: implement
+  expected_decision: implement
+  objective: Any other work starts on the default level.
+  variants:
+  - id: implement
+    messages:
+    - role: user
+      content: Write the checklist for the first day at the new site.
+    tags:
+    - language:en
