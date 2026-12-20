@@ -311,8 +311,7 @@ decisions:
   - id: plan
     messages:
     - role: user
-      content: 'Plan the proof of concept for a customer moving their chat service onto our inference platform: the success
-        criteria, the test data and the timeline.'
+      content: Plan the agenda for tomorrow's call with the customer.
     tools:
     - type: function
       function:
@@ -502,7 +501,7 @@ decisions:
   - id: implement
     messages:
     - role: user
-      content: Write a one-page summary of the proof-of-concept results for the customer's CTO.
+      content: Write a short thank-you email to the customer after today's call.
     tools:
     - type: function
       function:
