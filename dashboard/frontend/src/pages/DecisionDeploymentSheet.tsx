@@ -20,6 +20,8 @@ import DecisionReplicaPanel from './DecisionReplicaPanel'
 import { decisionStageStatus } from './decisionModelManagement'
 import DecisionStatusTrack from './DecisionStatusTrack'
 import DecisionExternalStats from './DecisionExternalStats'
+import { ProtocolMark, RemoteConnectionDetails } from './DecisionRemoteConnect'
+import { remoteProtocol } from './decisionRemoteSupport'
 import type { DecisionModelManagement } from './useDecisionModelManagement'
 
 const shown = (value?: string | number) =>
@@ -48,7 +50,13 @@ export default function DecisionDeploymentSheet({
   return (
     <DetailSheet open={Boolean(current)} onOpenChange={onOpenChange} size="lg">
       <DetailSheetHeader
-        icon={<ProviderLogo provider="vllm" size={22} framed />}
+        icon={
+          row.kind === 'systemone' ? (
+            <ProtocolMark protocol={remoteProtocol(row.declaration?.schema)} />
+          ) : (
+            <ProviderLogo provider="vllm" size={22} framed />
+          )
+        }
         title={<span className="font-mono">{row.name}</span>}
         badges={
           <>
@@ -170,46 +178,22 @@ export default function DecisionDeploymentSheet({
             <CapabilityChips supported={row.questionTypes} />
           </section>
         ) : null}
-        <DecisionReplicaPanel key={row.name} model={model} row={row} writable={writable} />
-        <section className="flex flex-col gap-3">
-          <SectionLabel>Runtime details</SectionLabel>
-          {observed?.reason ? (
-            <p className="text-xs text-muted-foreground">{observed.reason}</p>
-          ) : null}
-          <KeyValueGrid
-            items={[
-              { label: 'Deployment', value: row.name, mono: true },
-              { label: 'Repository', value: shown(observed?.repo ?? row.artifact), mono: true },
-              {
-                label: 'Revision',
-                value: shown(observed?.revision ?? row.declaration?.revision),
-                mono: true,
-              },
-              { label: 'Profile', value: shown(observed?.profile) },
-              { label: 'Family', value: shown(observed?.family ?? row.model?.familyId) },
-              { label: 'Process', value: shown(observed?.process), mono: true },
-              { label: 'Served model', value: shown(observed?.served_name), mono: true },
-              {
-                label: 'Ownership',
-                value: observed
-                  ? observed.managed
-                    ? 'Managed worker'
-                    : 'External deployment'
-                  : 'Not reported',
-              },
-              {
-                label: 'Supported APIs',
-                value: observed?.surfaces?.length ? observed.surfaces.join(', ') : 'Not reported',
-              },
-              {
-                label: 'Model heads',
-                value: observed?.heads?.length
-                  ? observed.heads.map((head) => head.name).join(', ')
-                  : 'Not reported',
-              },
-            ]}
-          />
-        </section>
+        {row.kind === 'systemone' && row.declaration ? (
+          <>
+            <SectionLabel>Connection</SectionLabel>
+            <RemoteConnectionDetails
+              key={row.name}
+              name={row.name}
+              deployment={row.declaration}
+              questionTypes={row.questionTypes}
+            />
+          </>
+        ) : (
+          <>
+            <DecisionReplicaPanel key={row.name} model={model} row={row} writable={writable} />
+            <RuntimeDetails row={row} />
+          </>
+        )}
       </DetailSheetBody>
       <DetailSheetFooter>
         <Button
@@ -256,5 +240,48 @@ export default function DecisionDeploymentSheet({
         </div>
       </DetailSheetFooter>
     </DetailSheet>
+  )
+}
+
+function RuntimeDetails({ row }: { row: DecisionDeploymentRow }) {
+  const observed = row.observed
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionLabel>Runtime details</SectionLabel>
+      {observed?.reason ? <p className="text-xs text-muted-foreground">{observed.reason}</p> : null}
+      <KeyValueGrid
+        items={[
+          { label: 'Deployment', value: row.name, mono: true },
+          { label: 'Repository', value: shown(observed?.repo ?? row.artifact), mono: true },
+          {
+            label: 'Revision',
+            value: shown(observed?.revision ?? row.declaration?.revision),
+            mono: true,
+          },
+          { label: 'Profile', value: shown(observed?.profile) },
+          { label: 'Family', value: shown(observed?.family ?? row.model?.familyId) },
+          { label: 'Process', value: shown(observed?.process), mono: true },
+          { label: 'Served model', value: shown(observed?.served_name), mono: true },
+          {
+            label: 'Ownership',
+            value: observed
+              ? observed.managed
+                ? 'Managed worker'
+                : 'External deployment'
+              : 'Not reported',
+          },
+          {
+            label: 'Supported APIs',
+            value: observed?.surfaces?.length ? observed.surfaces.join(', ') : 'Not reported',
+          },
+          {
+            label: 'Model heads',
+            value: observed?.heads?.length
+              ? observed.heads.map((head) => head.name).join(', ')
+              : 'Not reported',
+          },
+        ]}
+      />
+    </section>
   )
 }

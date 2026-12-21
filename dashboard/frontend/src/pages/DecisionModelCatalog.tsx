@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Cpu, Link2, Plus } from 'lucide-react'
+import { Cpu, Globe, Link2, Plug, Plus } from 'lucide-react'
 import {
   Alert,
   Badge,
@@ -9,6 +9,8 @@ import {
   DataToolbar,
   EmptyState,
   FilterPill,
+  IconTile,
+  LogoMark,
   ProviderLogo,
   Segmented,
   Tooltip,
@@ -205,6 +207,40 @@ function ModelCard({
   )
 }
 
+function ConnectRemoteCard({ writable, onConnect }: { writable: boolean; onConnect: () => void }) {
+  return (
+    <Card className="flex-row flex-wrap items-center gap-4 border-dashed border-border-strong bg-surface-subtle/60 p-4">
+      <span className="flex -space-x-1.5" aria-hidden>
+        <span className="grid size-9 place-items-center rounded-lg border border-border bg-surface shadow-xs">
+          <LogoMark size={18} />
+        </span>
+        <IconTile icon={Globe} tone="teal" size="md" className="ring-2 ring-surface-subtle" />
+      </span>
+      <div className="flex min-w-[240px] flex-1 flex-col gap-0.5">
+        <span className="text-[13.5px] font-semibold">Connect a System One API</span>
+        <span className="text-xs leading-relaxed text-muted-foreground">
+          Use a decision model served elsewhere: vllm-sr serve on another machine, or a hosted
+          System One API. It speaks vLLM-SR native or the System One standard, and is bound like the
+          models below.
+        </span>
+      </div>
+      <Tooltip content={writable ? 'Connect an API' : 'Configuration write access is required.'}>
+        <span>
+          <Button
+            variant="outline"
+            disabled={!writable}
+            onClick={onConnect}
+            data-testid="remote-connect-open"
+          >
+            <Plug />
+            Connect an API
+          </Button>
+        </span>
+      </Tooltip>
+    </Card>
+  )
+}
+
 export default function DecisionModelCatalog({
   rows,
   recommended,
@@ -212,6 +248,7 @@ export default function DecisionModelCatalog({
   writable,
   onDeploy,
   onOpenDeployment,
+  onConnect,
 }: {
   rows: DecisionDeploymentRow[]
   recommended: string | null
@@ -219,6 +256,7 @@ export default function DecisionModelCatalog({
   writable: boolean
   onDeploy: (model: DecisionModelOption) => void
   onOpenDeployment: (name: string) => void
+  onConnect: () => void
 }) {
   const [search, setSearch] = useState('')
   const [family, setFamily] = useState('all')
@@ -271,6 +309,7 @@ export default function DecisionModelCatalog({
           questions their own model, or make it the default.
         </p>
       </div>
+      <ConnectRemoteCard writable={writable} onConnect={onConnect} />
       {recommended ? (
         <Alert tone="info" title="Decision models run on a CPU on this instance" icon={<Cpu />}>
           Recommended for CPU: <span className="font-mono text-foreground">{recommended}</span>.

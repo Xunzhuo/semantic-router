@@ -35,6 +35,8 @@ import DecisionDeployDialog, {
   type DecisionDeployTarget,
 } from './DecisionDeployDialog'
 import DecisionDeploymentSheet from './DecisionDeploymentSheet'
+import DecisionRemoteConnect, { ProtocolMark, type RemoteSaved } from './DecisionRemoteConnect'
+import { remoteHost, remoteProtocol, saveRemoteDeployment } from './decisionRemoteSupport'
 import {
   configuredDecisionDevices,
   decisionConsumerSummary,
@@ -157,6 +159,43 @@ export default function DecisionDeployTab() {
       : null
   const retainedTarget = useRetainedValue(target)
   const sheetRow = rows.find((row) => row.name === params.get('deployment'))
+  const connectOpen = params.get('connect') === '1'
+
+  const saveRemote = async (body: Record<string, unknown>, saved: RemoteSaved) => {
+    const result = await saveRemoteDeployment(body)
+    if (saved.binding === 'none') {
+      await model.refresh()
+      toast.success(`${saved.name} saved`, {
+        description:
+          result.status === 'success'
+            ? 'Nothing asks it yet. Bind it from its row when you’re ready.'
+            : result.message,
+      })
+      return
+    }
+    try {
+      await model.updateConfig((current) =>
+        withDecisionRuntimeDeployment(current, {
+          name: saved.name,
+          existingName: saved.name,
+          questionTypes: saved.questionTypes,
+          consumerIds: saved.consumerIds,
+          makeDefault: saved.binding === 'default',
+        }),
+      )
+      toast.success(
+        saved.binding === 'default'
+          ? `${saved.name} is the default decision model`
+          : `${saved.name} answers ${saved.consumerIds.length} ${saved.consumerIds.length === 1 ? 'signal' : 'signals'}`,
+        { description: 'Saved, validated by the Router and applied.' },
+      )
+    } catch (cause) {
+      toast.error(`${saved.name} was saved, but binding it failed`, {
+        description: `${cause instanceof Error ? cause.message : 'The binding was not saved.'} Bind it from its row.`,
+      })
+      void model.refresh()
+    }
+  }
 
   const openBind = (row: DecisionDeploymentRow, binding?: DecisionBinding) =>
     update({ bind: row.name, binding: binding ?? null, deploy: null, deployment: null })
@@ -200,12 +239,20 @@ export default function DecisionDeployTab() {
       sortValue: (row) => row.name,
       cell: (row) => (
         <div className="flex min-w-0 items-center gap-3">
-          <ProviderLogo provider="vllm" size={16} framed />
+          {row.kind === 'systemone' ? (
+            <ProtocolMark protocol={remoteProtocol(row.declaration?.schema)} size="sm" />
+          ) : (
+            <ProviderLogo provider="vllm" size={16} framed />
+          )}
           <div className="flex min-w-0 flex-col">
             <span className="truncate font-mono text-[12.5px] font-medium">{row.name}</span>
             <span className="truncate text-xs text-subtle-foreground">
               {row.modelName}
-              {row.device ? ` · ${row.device}` : ''}
+              {row.kind === 'systemone'
+                ? ` · ${remoteHost(row.external?.endpoint)}`
+                : row.device
+                  ? ` · ${row.device}`
+                  : ''}
             </span>
           </div>
         </div>
@@ -496,6 +543,17 @@ export default function DecisionDeployTab() {
         writable={canDeploy}
         onDeploy={(option) => update({ deploy: option.name, bind: null, binding: null })}
         onOpenDeployment={(name) => update({ deployment: name })}
+        onConnect={() => update({ connect: '1', deploy: null, bind: null, binding: null })}
+      />
+
+      <DecisionRemoteConnect
+        open={connectOpen && (Boolean(model.config) || !model.observationState.config.loading)}
+        onOpenChange={(open) => (open ? undefined : update({ connect: null }))}
+        takenNames={takenNames}
+        consumers={consumers}
+        defaultDeployment={defaultRow?.name ?? 'primary'}
+        writable={canDeploy}
+        onSave={saveRemote}
       />
 
       <DecisionDeployDialog

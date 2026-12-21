@@ -277,6 +277,8 @@ export interface DeploymentAuth {
   prefix?: string
   api_key_env?: string
   api_key_file?: string
+  /** delegated sends each requesting user's own credential. */
+  credential?: string
 }
 
 export interface DeploymentTLS {
@@ -297,6 +299,8 @@ export interface DeploymentCapabilities {
   question_types?: string[]
   /** systemone only. */
   presets?: string[]
+  /** systemone: the input modalities the model reads. */
+  modalities?: string[]
   /** openai_embeddings only. */
   dimensions?: number
 }
@@ -338,6 +342,10 @@ export interface CanonicalModelDeployment {
   /** Non-secret headers; a credential header belongs in auth. */
   headers?: Record<string, string>
   timeout_ms?: number
+  /** systemone: the protocol the API speaks, vllm-sr/5.0 or systemone/0.2. */
+  schema?: string
+  /** systemone: how the API departs from its schema, such as state_text. */
+  deviations?: string[]
   max_retries?: number
   tls?: DeploymentTLS
   limits?: DeploymentLimits

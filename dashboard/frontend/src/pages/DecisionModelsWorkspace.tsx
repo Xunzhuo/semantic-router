@@ -1,6 +1,14 @@
 import { lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Activity, ArrowUpRight, BrainCircuit, FlaskConical, Plus, Rocket } from 'lucide-react'
+import {
+  Activity,
+  ArrowUpRight,
+  BrainCircuit,
+  FlaskConical,
+  Plug,
+  Plus,
+  Rocket,
+} from 'lucide-react'
 import {
   Button,
   IconTile,
@@ -57,6 +65,13 @@ export default function DecisionModelsWorkspace() {
                   System One docs
                   <ArrowUpRight />
                 </a>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setParams({ connect: '1' }, { replace: true })}
+              >
+                <Plug />
+                Connect an API
               </Button>
               <Button
                 onClick={() => {
