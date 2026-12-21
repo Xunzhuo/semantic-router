@@ -184,9 +184,14 @@ COPY config/knowledge_bases/ /app/config/knowledge_bases/
 # Copy entrypoint script
 COPY dashboard/backend/entrypoint.sh /app/entrypoint.sh
 COPY dashboard/backend/entrypoint_permissions.py /app/entrypoint_permissions.py
+# The Self-Evolution page runs recipe-lab's RSI engine with this venv's Python.
+COPY tools/recipe-lab/pyproject.toml /opt/recipe-lab/pyproject.toml
+COPY tools/recipe-lab/recipe_lab/ /opt/recipe-lab/recipe_lab/
 RUN python3 -m venv "${VIRTUAL_ENV}" && \
     "${VIRTUAL_ENV}/bin/pip" install --no-cache-dir --upgrade pip && \
     "${VIRTUAL_ENV}/bin/pip" install --no-cache-dir -r /app/requirements.txt && \
+    "${VIRTUAL_ENV}/bin/pip" install --no-cache-dir "/opt/recipe-lab[rsi-live]" && \
+    rm -rf /opt/recipe-lab && \
     chmod +x /app/entrypoint.sh /app/entrypoint_permissions.py /app/start-dashboard.sh
 RUN groupadd --gid 65532 nonroot && \
     useradd --uid 65532 --gid 65532 --create-home --shell /usr/sbin/nologin nonroot && \
@@ -216,6 +221,7 @@ RUN groupadd --gid 65532 nonroot && \
 # unreadable package data.
 RUN cd /tmp && gosu nonroot python3 -m cli.model_catalog_export >/dev/null
 RUN cd /tmp && gosu nonroot python3 -m cli.builtin_recipes_json list >/dev/null
+RUN cd /tmp && gosu nonroot python3 -m recipe_lab.rsi.dashboard check >/dev/null
 # Without its catalog the composer describes models without their facts, so
 # check for a context window.
 RUN cd /tmp && echo '{"selection": {"recipe": "software-engineering"}}' | \
