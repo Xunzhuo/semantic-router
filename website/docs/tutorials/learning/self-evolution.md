@@ -95,17 +95,34 @@ python -m recipe_lab.rsi.cli rollback \
 
 ## Quick Start (Dashboard)
 
-Open the **Self-Evolution** page (`/routing/self-evolution`, or `/self-evolution`) in the Semantic Router Dashboard to manage RSI visually:
+Open **Self-Evolution** (`/routing/self-evolution`). It tunes the active recipe
+from graded answers in Router Replay, and changes nothing until you accept. It
+tunes recipes that start their decisions on a model ladder, as the agent-native
+recipes do; the domain engine above runs from the CLI.
 
-1. Pick a strategy preset (`cost_saver`, `balanced`, `quality_first`, or `latency_first`) and set optional hard constraints.
-2. Choose the autonomy mode (`shadow`, `canary`, or `auto`) and decision model backend (`auto`, `hosted_d3`, `local_d3`, `router_llm`, `openai_chat`, or `none`).
-3. Save the intent, run a single validation round (**Run Once**), start/stop the continuous background loop, or roll back to the previous config version.
-4. Inspect the append-only evolution ledger (verdicts, promotions, quality, cost, and P95 latency per round).
+1. **Grade answers.** The Dashboard's feedback buttons, a grader, or any client
+   of the Router's outcome API (`POST /api/v1/observability/outcomes`) mark an
+   answer `good_fit`, `overprovisioned`, `underpowered` or `failed`.
+2. **Run.** Pick a goal: Balanced, Quality first or Cost saver. Under
+   Advanced, set how many graded answers a decision needs before it may move
+   (8 by default).
+3. **Read the proposal.** Each change moves one decision to start one rung up
+   or down the recipe's own ladder, so no rule, signal or model changes. It
+   shows the graded answers behind it and the rule they cleared: the rate's
+   lower bound at 95% confidence against the goal's threshold. The decisions
+   that stay show their evidence too.
+4. **Accept or reject.** Accept applies the change through the Router's
+   validator, as any configuration save is applied. Reject records it.
+
+The page runs `recipe_lab.rsi.dashboard` with the Dashboard's Python. The
+Dashboard image includes it. A Dashboard run from source needs recipe-lab in
+that Python (`pip install -e "tools/recipe-lab[rsi-live]"`); without it, the
+page names the missing package.
 
 ### Dashboard Environment Variables
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DASHBOARD_RSI_WORKDIR` | `<config_dir>/rsi` | Persistent directory storing `intent.yaml`, version snapshots, and `ledger.jsonl` |
-| `DASHBOARD_RSI_PYTHON` | `python3` | Python interpreter with `recipe_lab` installed |
-| `DASHBOARD_RSI_RECIPE_LAB_DIR` | auto-detected `tools/recipe-lab` | Optional path added to `PYTHONPATH` when invoking `recipe_lab.rsi.cli` |
+| `DASHBOARD_RSI_WORKDIR` | `<config_dir>/rsi` | Where the page keeps its proposals and history |
+| `PYTHON_PATH` | `python3` | The Dashboard's Python, which runs recipe-lab |
+| `DASHBOARD_RSI_RECIPE_LAB_DIR` | auto-detected `tools/recipe-lab` | Optional path added to `PYTHONPATH` when the Dashboard runs recipe-lab from source |

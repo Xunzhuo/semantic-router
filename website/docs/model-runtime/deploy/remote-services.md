@@ -58,6 +58,17 @@ makes it answer every question. Add a
 [jailbreak rule and decision](../../tutorials/signal/application/jailbreak)
 to choose what happens when an attack is detected.
 
+### From the Dashboard
+
+On **Decision models**, **Connect an API** writes the same deployment. Give
+the endpoint, its protocol (`vllm-sr/5.0` or `systemone/0.2`), the key or a
+gateway's header and prefix, and a timeout. The Dashboard lists the
+endpoint's models, asks the one you pick a test question, and saves the
+deployment once the Router's validator accepts it. The key goes to the
+instance's key store, and the deployment references it (`auth.api_key_file`,
+or `auth.api_key_env` with the Helm chart's key Secret). Then make it the
+default decision model, or bind it to signals.
+
 ## Test the connection
 
 ```bash
