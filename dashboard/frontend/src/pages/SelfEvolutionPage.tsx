@@ -1,38 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
   Check,
-  ChevronDown,
-  CircleAlert,
   CircleCheck,
-  History,
+  CircleDashed,
+  ListTree,
   Loader2,
   Play,
+  SlidersHorizontal,
   Sparkles,
-  X,
 } from 'lucide-react'
 import {
   Alert,
-  Badge,
   Button,
-  Card,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  EmptyState,
   Field,
   IconTile,
   Input,
+  MiniBar,
   PageContainer,
   PageHeader,
-  RadioGroup,
-  RadioGroupItem,
+  Section,
+  Segmented,
   Skeleton,
-  StatusDot,
-  cn,
   toast,
 } from '../ui'
 import { useAuthUser } from '../contexts/AuthContext'
@@ -40,18 +29,23 @@ import { useReadonly } from '../contexts/ReadonlyContext'
 import { canDeployConfig } from '../utils/accessControl'
 import { readDecisionModelApplyResult } from './decisionModelManagement'
 import {
+  ChangeRow,
+  HistoryTimeline,
+  RunProgress,
+  ShadowPanel,
+  StaysTable,
+  SummaryCell,
+  SummaryStrip,
+  type ShadowDraft,
+} from './SelfEvolutionParts'
+import {
   RESULT_TITLES,
-  RUN_PHASES,
-  VERDICTS,
+  changeKey,
+  checksSummary,
   goalTitle,
-  historyTitle,
-  phaseStates,
+  openChecks,
   relativeTime,
-  rungTitle,
-  verdictSegments,
-  type RSIChange,
-  type RSIDecisionEvidence,
-  type RSIProposal,
+  splitDecisions,
   type RSIStatus,
 } from './selfEvolutionSupport'
 
@@ -66,6 +60,11 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
+/** A change's key in words: implement, or implement's revert. */
+function changeLabel(key: string): string {
+  return key.startsWith('revert:') ? `${key.slice('revert:'.length)}’s revert` : key
+}
+
 async function post(path: string, body: unknown): Promise<Response> {
   return fetch(path, {
     method: 'POST',
@@ -74,312 +73,41 @@ async function post(path: string, body: unknown): Promise<Response> {
   })
 }
 
-function VerdictBar({ decision }: { decision: RSIDecisionEvidence }) {
-  const segments = verdictSegments(decision)
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div
-        className="flex h-2 overflow-hidden rounded-full bg-secondary"
-        role="img"
-        aria-label={segments
-          .map((segment) => `${segment.count} ${segment.label.toLowerCase()}`)
-          .join(', ')}
-      >
-        {segments.map((segment) => (
-          <motion.span
-            key={segment.key}
-            className={cn('h-full', segment.className)}
-            initial={{ width: 0 }}
-            animate={{ width: `${segment.share * 100}%` }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          />
-        ))}
-      </div>
-      <span className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
-        {VERDICTS.map((verdict) => (
-          <span key={verdict.key} className="inline-flex items-center gap-1 tabular">
-            <span className={cn('size-2 rounded-full', verdict.className)} />
-            {decision[verdict.key]} {verdict.label.toLowerCase()}
-          </span>
-        ))}
-      </span>
-    </div>
-  )
-}
-
-function ChangeCard({
-  decision,
-  change,
-  rungs,
-  index,
+function EmptyLine({
+  icon: Icon,
+  children,
+  action,
+  testId,
 }: {
-  decision: RSIDecisionEvidence
-  change?: RSIChange
-  rungs?: number
-  index: number
+  icon: typeof Sparkles
+  children: ReactNode
+  action?: ReactNode
+  testId?: string
 }) {
-  const up = decision.move === 'up'
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.05, duration: 0.3 }}
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
-      data-testid={`rsi-change-${decision.name}`}
+    <div
+      className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3.5 text-[13px] text-muted-foreground"
+      data-testid={testId}
     >
-      <div className="flex items-start gap-3">
-        <IconTile icon={up ? ArrowUp : ArrowDown} tone={up ? 'orange' : 'teal'} size="sm" />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[13px] font-semibold">{decision.name}</span>
-            <Badge tone={up ? 'warning' : 'teal'} size="sm">
-              {up ? 'Starts one rung higher' : 'Starts one rung lower'}
-            </Badge>
-          </span>
-          {decision.description ? (
-            <span className="text-xs text-muted-foreground">{decision.description}</span>
-          ) : null}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-        <span className="flex flex-col gap-0.5 rounded-md border border-border bg-surface-subtle px-2 py-1">
-          <span className="text-[11px] text-subtle-foreground">
-            {rungTitle(decision.rung, rungs)}
-          </span>
-          <span className="font-mono text-muted-foreground line-through decoration-muted-foreground/50">
-            {decision.starts_on}
-          </span>
-        </span>
-        <ArrowRight className="size-3.5 text-subtle-foreground" />
-        <span className="flex flex-col gap-0.5 rounded-md border border-primary/40 bg-primary-soft px-2 py-1">
-          <span className="text-[11px] text-subtle-foreground">
-            {rungTitle(decision.to_rung, rungs)}
-          </span>
-          <span className="font-mono font-medium">{decision.ends_on}</span>
-        </span>
-      </div>
-      <VerdictBar decision={decision} />
-      <p className="text-xs leading-relaxed text-muted-foreground">{decision.reason}</p>
-      {change?.no_reading_start ? (
-        <p className="rounded-lg bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-          Instructions System One gives no reading (its call failed, timed out or wasn’t sure) start
-          on {decision.name}’s first model too, so that start moves with it.
-        </p>
-      ) : null}
-    </motion.article>
-  )
-}
-
-function ProposalCard({
-  proposal,
-  goals,
-  writable,
-  busy,
-  onAccept,
-  onReject,
-}: {
-  proposal: RSIProposal
-  goals: RSIStatus['goals']
-  writable: boolean
-  busy: 'accept' | 'reject' | null
-  onAccept: () => void
-  onReject: () => void
-}) {
-  const result = proposal.result
-  const moving = (result.decisions ?? []).filter((decision) => decision.move)
-  const staying = (result.decisions ?? []).filter((decision) => !decision.move)
-  const proposed = result.status === 'proposed'
-  const tone = proposed ? 'brand' : result.status === 'no_change' ? 'success' : 'neutral'
-  return (
-    <Card className="gap-0 overflow-hidden p-0" data-testid="rsi-result">
-      <div
-        className={cn(
-          'flex flex-wrap items-start gap-3 border-b border-border px-5 py-4',
-          tone === 'brand'
-            ? 'bg-primary-soft/40'
-            : tone === 'success'
-              ? 'bg-success-soft/40'
-              : 'bg-surface-subtle',
-        )}
-      >
-        {proposed ? (
-          <IconTile icon={Sparkles} tone="violet" size="md" />
-        ) : result.status === 'no_change' ? (
-          <IconTile icon={CircleCheck} tone="green" size="md" />
-        ) : (
-          <IconTile icon={CircleAlert} tone="slate" size="md" />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px] font-semibold">{RESULT_TITLES[result.status]}</span>
-          <span className="text-[13px] text-muted-foreground">{result.summary}</span>
-          <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-subtle-foreground">
-            <span>{goalTitle(goals, proposal.goal)}</span>
-            {result.evidence ? (
-              <span className="tabular">
-                {result.evidence.graded} graded of {result.evidence.records} answers
-              </span>
-            ) : null}
-            <span>{relativeTime(proposal.created_at)}</span>
-          </span>
-        </div>
-        {proposal.decided ? (
-          <Badge
-            tone={proposal.decided === 'accepted' ? 'success' : 'outline'}
-            data-testid="rsi-decided"
-          >
-            {proposal.decided === 'accepted' ? <Check /> : <X />}
-            {proposal.decided === 'accepted' ? 'Accepted' : 'Rejected'}{' '}
-            {relativeTime(proposal.decided_at)}
-          </Badge>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-4 px-5 py-4">
-        {proposal.invalid ? (
-          <Alert tone="warning" title="This change can’t be applied">
-            {proposal.invalid}
-          </Alert>
-        ) : null}
-        {moving.length ? (
-          <div className="flex flex-col gap-3">
-            {moving.map((decision, index) => (
-              <ChangeCard
-                key={decision.name}
-                decision={decision}
-                change={result.changes?.find((change) => change.decision === decision.name)}
-                rungs={result.ladder?.length}
-                index={index}
-              />
-            ))}
-          </div>
-        ) : null}
-        {staying.length ? (
-          <Collapsible defaultOpen={!moving.length}>
-            <CollapsibleTrigger className="group flex w-full items-center gap-2 text-left text-[13px] font-medium">
-              <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />
-              {moving.length
-                ? 'Decisions that stay where they start'
-                : 'What the graded answers say'}
-              <span className="text-xs font-normal text-subtle-foreground">{staying.length}</span>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <ul className="mt-2 overflow-hidden rounded-xl border border-border">
-                {staying.map((decision) => (
-                  <li
-                    key={decision.name}
-                    className="grid grid-cols-1 gap-2 border-b border-border px-3.5 py-2.5 last:border-0 sm:grid-cols-[180px_minmax(0,1fr)]"
-                  >
-                    <span className="flex flex-col">
-                      <span className="font-mono text-[12.5px] font-medium">{decision.name}</span>
-                      <span className="truncate text-[11.5px] text-subtle-foreground">
-                        {rungTitle(decision.rung, result.ladder?.length)} · {decision.starts_on}
-                      </span>
-                    </span>
-                    <span className="flex flex-col gap-1.5">
-                      {decision.graded ? <VerdictBar decision={decision} /> : null}
-                      <span className="text-xs text-muted-foreground">{decision.reason}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </CollapsibleContent>
-          </Collapsible>
-        ) : null}
-      </div>
-      {proposed && !proposal.decided ? (
-        <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-subtle/60 px-5 py-3">
-          <span className="text-xs text-muted-foreground">
-            Accepting checks the change with the Router and applies it, as any save does.
-          </span>
-          <div className="ml-auto flex items-center gap-2">
-            <Button
-              variant="ghost"
-              onClick={onReject}
-              disabled={!writable || busy !== null}
-              data-testid="rsi-reject"
-            >
-              {busy === 'reject' ? <Loader2 className="animate-spin" /> : <X />}
-              Reject
-            </Button>
-            <Button
-              onClick={onAccept}
-              disabled={!writable || busy !== null || Boolean(proposal.invalid)}
-              data-testid="rsi-accept"
-            >
-              {busy === 'accept' ? <Loader2 className="animate-spin" /> : <Check />}
-              {moving.length === 1 ? 'Accept the change' : 'Accept the changes'}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-    </Card>
-  )
-}
-
-function RunningCard({ status }: { status: RSIStatus }) {
-  const states = phaseStates(status.run.phase)
-  return (
-    <Card className="gap-4 p-5" data-testid="rsi-running">
-      <div className="flex items-center gap-3">
-        <span className="grid size-9 place-items-center rounded-lg bg-primary-soft">
-          <Loader2 className="size-4 animate-spin text-primary" />
-        </span>
-        <div className="flex flex-col">
-          <span className="text-[15px] font-semibold">Running</span>
-          <span className="text-xs text-muted-foreground">
-            {goalTitle(status.goals, status.run.goal)} · started{' '}
-            {relativeTime(status.run.started_at)}
-          </span>
-        </div>
-      </div>
-      <ol className="flex flex-col gap-2">
-        {RUN_PHASES.map((phase, index) => (
-          <li
-            key={phase.id}
-            className="flex items-center gap-2.5 text-[13px]"
-            data-state={states[index]}
-          >
-            <span
-              className={cn(
-                'grid size-5 place-items-center rounded-full',
-                states[index] === 'done'
-                  ? 'bg-success text-white'
-                  : states[index] === 'current'
-                    ? 'bg-primary-soft text-primary'
-                    : 'bg-secondary text-subtle-foreground',
-              )}
-            >
-              {states[index] === 'done' ? (
-                <Check className="size-3" />
-              ) : states[index] === 'current' ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <span className="size-1.5 rounded-full bg-current" />
-              )}
-            </span>
-            <span className={cn(states[index] === 'upcoming' && 'text-muted-foreground')}>
-              {phase.label}
-            </span>
-            {phase.id === 'weighing' && status.run.records ? (
-              <span className="text-xs tabular text-subtle-foreground">
-                {status.run.records} answers
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-    </Card>
+      <Icon className="size-4 shrink-0 text-subtle-foreground" />
+      <span className="min-w-0 flex-1">{children}</span>
+      {action}
+    </div>
   )
 }
 
 export default function SelfEvolutionPage() {
   const user = useAuthUser()
+  const navigate = useNavigate()
   const { isReadonly } = useReadonly()
   const [status, setStatus] = useState<RSIStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [goal, setGoal] = useState('balanced')
   const [minAnswers, setMinAnswers] = useState('8')
+  const [advanced, setAdvanced] = useState(false)
   const [starting, setStarting] = useState(false)
-  const [busy, setBusy] = useState<'accept' | 'reject' | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [savingShadow, setSavingShadow] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -398,11 +126,13 @@ export default function SelfEvolutionPage() {
     void refresh()
   }, [refresh])
   const running = status?.run.state === 'running'
+  // A run reports its phases each second; checks after Accept move as answers get graded.
+  const watching = Boolean(status?.evaluating) || openChecks(status?.evaluation?.checks).length > 0
   useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => void refresh(), 1000)
+    if (!running && !watching) return
+    const timer = window.setInterval(() => void refresh(), running ? 1000 : 10000)
     return () => window.clearInterval(timer)
-  }, [running, refresh])
+  }, [running, watching, refresh])
 
   const writable = !isReadonly && !status?.readonly && canDeployConfig(user)
   const answers = Number(minAnswers)
@@ -427,29 +157,32 @@ export default function SelfEvolutionPage() {
     }
   }
 
-  const decide = async (decision: 'accept' | 'reject') => {
+  const decide = async (decision: 'accept' | 'reject', decisions?: string[]) => {
     if (!status?.proposal) return
-    setBusy(decision)
+    setBusy(decisions?.length === 1 ? decisions[0] : '*')
     try {
-      const response = await post(`/api/rsi/${decision}`, { id: status.proposal.id })
+      const response = await post(`/api/rsi/${decision}`, {
+        id: status.proposal.id,
+        ...(decisions ? { decisions } : {}),
+      })
       if (decision === 'accept') {
         const applied = await readDecisionModelApplyResult(response)
-        toast.success('Accepted and applied', {
+        toast.success(decisions?.length === 1 ? `Accepted: ${changeLabel(decisions[0])}` : 'Accepted', {
           description:
             applied.status === 'success'
-              ? 'The Router took the change; new requests start on the new rungs.'
+              ? 'The Router took the change. Its check starts with the next graded answers.'
               : applied.message,
         })
       } else {
         if (!response.ok) throw new Error(await readError(response))
-        toast.success('Proposal rejected', { description: 'The recipe stays as it is.' })
+        toast.success(decisions?.length === 1 ? `Rejected: ${changeLabel(decisions[0])}` : 'Rejected', {
+          description: 'The recipe stays as it is.',
+        })
       }
     } catch (cause) {
       toast.error(
-        decision === 'accept' ? 'The change wasn’t applied' : 'The proposal wasn’t rejected',
-        {
-          description: cause instanceof Error ? cause.message : undefined,
-        },
+        decision === 'accept' ? 'The change wasn’t applied' : 'The change wasn’t rejected',
+        { description: cause instanceof Error ? cause.message : undefined },
       )
     } finally {
       setBusy(null)
@@ -457,12 +190,35 @@ export default function SelfEvolutionPage() {
     }
   }
 
+  const applyShadow = async (draft: ShadowDraft) => {
+    setSavingShadow(true)
+    try {
+      const response = await post('/api/rsi/shadow', {
+        enabled: draft.enabled,
+        sample_rate: Number(draft.rate) / 100,
+        daily_cap: Number(draft.cap),
+      })
+      const applied = await readDecisionModelApplyResult(response)
+      toast.success(draft.enabled ? 'Shadow answers on' : 'Shadow answers off', {
+        description: applied.status === 'success' ? 'The Router took the change.' : applied.message,
+      })
+    } catch (cause) {
+      toast.error('Shadow answers didn’t change', {
+        description: cause instanceof Error ? cause.message : undefined,
+      })
+    } finally {
+      setSavingShadow(false)
+      void refresh()
+    }
+  }
+
   if (!status && !loadError) {
     return (
-      <PageContainer>
+      <PageContainer width="narrow">
         <div className="flex flex-col gap-4">
           <Skeleton className="h-12 w-80" />
-          <Skeleton className="h-72 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-64 w-full" />
         </div>
       </PageContainer>
     )
@@ -470,12 +226,24 @@ export default function SelfEvolutionPage() {
 
   const goals = status?.goals ?? []
   const proposal = status?.proposal
+  const result = proposal?.result
+  const ladder = result?.ladder ?? []
+  const { moving, staying } = splitDecisions(result)
+  const evaluation = status?.evaluation
+  const evidence = evaluation?.evidence ?? result?.evidence
+  const undecided = moving.filter(
+    (decision) => (proposal?.states?.[changeKey(decision)]?.state ?? 'proposed') === 'proposed',
+  )
+  const checks = openChecks(evaluation?.checks)
+  const others = result?.others
+  const selectedGoal = goals.find((item) => item.id === goal)
+
   return (
-    <PageContainer>
+    <PageContainer width="narrow">
       <PageHeader
         icon={<IconTile icon={Sparkles} tone="violet" size="lg" />}
         title="Self-Evolution"
-        description="Tunes where each decision of your recipe starts on its model ladder, from the answers people and graders marked in Router Replay. Run it once real traffic is graded; nothing changes until you accept."
+        description="Tunes where each decision of your recipe starts on its model ladder, from graded answers in Router Replay. Nothing changes until you accept, and every accepted change is checked."
       />
       {loadError ? (
         <Alert tone="danger" title="Self-Evolution’s state is unavailable" className="mb-4">
@@ -490,55 +258,116 @@ export default function SelfEvolutionPage() {
         </div>
       ) : null}
       {status ? (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-          <Card className="gap-5 p-5" data-testid="rsi-form">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-subtle-foreground">Recipe</span>
-              {status.recipe ? (
-                <span className="flex items-center gap-2.5">
-                  <StatusDot tone="success" />
-                  <span className="text-[14px] font-semibold">{status.recipe.title}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {status.recipe.decisions} decisions
-                  </span>
-                </span>
-              ) : (
-                <span className="text-[13px] text-muted-foreground">No active recipe</span>
-              )}
-            </div>
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-medium text-subtle-foreground">Goal</span>
-              <RadioGroup value={goal} onValueChange={setGoal} aria-label="Goal" className="gap-2">
-                {goals.map((option) => (
-                  <label
-                    key={option.id}
-                    className={cn(
-                      'flex gap-3 rounded-lg border bg-card px-3 py-2.5 transition-[border-color,box-shadow]',
-                      goal === option.id
-                        ? 'border-primary shadow-[0_0_0_3px_var(--ring)]'
-                        : 'border-border hover:border-border-strong',
-                    )}
-                  >
-                    <RadioGroupItem value={option.id} className="mt-0.5" />
-                    <span className="flex flex-col gap-0.5">
-                      <span className="text-[13px] font-medium">{option.title}</span>
-                      <span className="text-xs text-muted-foreground">{option.summary}</span>
-                    </span>
-                  </label>
-                ))}
-              </RadioGroup>
-            </div>
-            <Collapsible>
-              <CollapsibleTrigger className="group flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-                <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" />
-                Advanced
-              </CollapsibleTrigger>
-              <CollapsibleContent className="pt-3">
+        <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-3">
+            <SummaryStrip>
+              <SummaryCell
+                label="Recipe"
+                value={status.recipe?.title ?? 'No active recipe'}
+                sub={
+                  evaluation?.tunable
+                    ? `${evaluation.tunable} decisions on its ladder`
+                    : status.recipe
+                      ? `${status.recipe.decisions} decisions`
+                      : undefined
+                }
+                testId="rsi-summary-recipe"
+              />
+              <SummaryCell
+                label="Graded"
+                value={
+                  evidence ? (
+                    `${evidence.graded} of ${evidence.records}`
+                  ) : (
+                    <Skeleton className="h-5 w-16" />
+                  )
+                }
+                sub={evidence ? 'answers graded' : 'Counting answers…'}
+                testId="rsi-summary-graded"
+              >
+                {evidence?.records ? (
+                  <MiniBar
+                    value={evidence.graded}
+                    max={evidence.records}
+                    tone="green"
+                    className="h-1"
+                  />
+                ) : null}
+              </SummaryCell>
+              <SummaryCell
+                label="Last run"
+                value={proposal ? relativeTime(proposal.created_at) : 'Not run yet'}
+                sub={
+                  proposal && result
+                    ? `${goalTitle(goals, proposal.goal)} · ${
+                        result.status === 'proposed'
+                          ? `${result.changes?.length ?? 0} ${
+                              result.changes?.length === 1 ? 'change' : 'changes'
+                            } proposed`
+                          : RESULT_TITLES[result.status].toLowerCase()
+                      }`
+                    : 'Run it once answers are graded'
+                }
+                testId="rsi-summary-run"
+              />
+              <SummaryCell
+                label="Checks after Accept"
+                value={checks.length ? checksSummary(checks) : 'None in progress'}
+                sub={
+                  checks.length
+                    ? checks.map((check) => check.decision).join(', ')
+                    : 'Each accepted change is checked'
+                }
+                testId="rsi-summary-checks"
+              />
+            </SummaryStrip>
+
+            <div
+              className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+              data-testid="rsi-form"
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-[13px] font-medium">Goal</span>
+                <Segmented
+                  aria-label="Goal"
+                  value={goal}
+                  onValueChange={setGoal}
+                  options={goals.map((option) => ({ value: option.id, label: option.title }))}
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setAdvanced(!advanced)}
+                  aria-expanded={advanced}
+                >
+                  <SlidersHorizontal /> Advanced
+                </Button>
+                <Button
+                  className="ml-auto"
+                  onClick={() => void run()}
+                  disabled={
+                    !writable ||
+                    !status.engine.ready ||
+                    running ||
+                    starting ||
+                    Boolean(answersError)
+                  }
+                  data-testid="rsi-run"
+                >
+                  {running || starting ? <Loader2 className="animate-spin" /> : <Play />}
+                  {running ? 'Running…' : 'Run'}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {selectedGoal?.summary} A decision moves on at least {answersError ? 8 : answers}{' '}
+                graded answers at its start; the run only proposes.
+              </p>
+              {advanced ? (
                 <Field
                   label="Graded answers a decision needs to move"
                   htmlFor="rsi-min-answers"
                   error={answersError}
-                  hint="Fewer moves sooner, on less evidence."
+                  hint="Fewer moves sooner, on less evidence. An accepted move is checked at this many answers, then twice and three times as many."
                 >
                   <Input
                     id="rsi-min-answers"
@@ -550,94 +379,130 @@ export default function SelfEvolutionPage() {
                     className="w-28 tabular"
                   />
                 </Field>
-              </CollapsibleContent>
-            </Collapsible>
-            <Button
-              onClick={() => void run()}
-              disabled={
-                !writable || !status.engine.ready || running || starting || Boolean(answersError)
-              }
-              data-testid="rsi-run"
-            >
-              {running || starting ? <Loader2 className="animate-spin" /> : <Play />}
-              {running ? 'Running…' : 'Run Self-Evolution'}
-            </Button>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              It reads Router Replay and proposes; it changes nothing until you accept.
-            </p>
-          </Card>
-          <div className="flex min-w-0 flex-col gap-6">
-            {running ? <RunningCard status={status} /> : null}
-            {!running && status.run.state === 'failed' ? (
-              <div data-testid="rsi-failed">
-                <Alert tone="danger" title="The run failed">
+              ) : null}
+              {running ? <RunProgress run={status.run} /> : null}
+              {!running && status.run.state === 'failed' ? (
+                <p className="text-xs text-destructive" data-testid="rsi-failed">
                   {status.run.error}
-                </Alert>
-              </div>
-            ) : null}
-            {proposal ? (
-              <ProposalCard
-                proposal={proposal}
-                goals={goals}
-                writable={writable}
-                busy={busy}
-                onAccept={() => void decide('accept')}
-                onReject={() => void decide('reject')}
-              />
-            ) : !running ? (
-              <Card className="p-0">
-                <EmptyState
-                  icon={Sparkles}
-                  tone="violet"
-                  title="No runs yet"
-                  description="Run Self-Evolution to see what the graded answers say about each decision of the recipe."
-                />
-              </Card>
-            ) : null}
-            {status.history.length ? (
-              <section className="flex flex-col gap-2" aria-labelledby="rsi-history-title">
-                <h2
-                  id="rsi-history-title"
-                  className="flex items-center gap-2 text-[13px] font-semibold"
-                >
-                  <History className="size-4 text-muted-foreground" />
-                  History
-                </h2>
-                <ol className="overflow-hidden rounded-xl border border-border">
-                  {status.history.slice(0, 8).map((entry) => (
-                    <li
-                      key={`${entry.at}-${entry.event}`}
-                      className="flex items-start gap-3 border-b border-border px-3.5 py-2.5 last:border-0"
-                    >
-                      <StatusDot
-                        tone={
-                          entry.event === 'accepted'
-                            ? 'success'
-                            : entry.event === 'failed'
-                              ? 'danger'
-                              : entry.event === 'proposed'
-                                ? 'info'
-                                : 'neutral'
-                        }
-                        className="mt-1.5"
-                      />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-[13px] font-medium">{historyTitle(entry)}</span>
-                        {entry.summary ? (
-                          <span className="truncate text-xs text-muted-foreground">
-                            {entry.summary}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="shrink-0 text-xs text-subtle-foreground">
-                        {goalTitle(goals, entry.goal)} · {relativeTime(entry.at)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            ) : null}
+                </p>
+              ) : null}
+            </div>
           </div>
+
+          <Section
+            title="Proposed changes"
+            description={
+              proposal
+                ? `From the run ${relativeTime(proposal.created_at)} (${goalTitle(goals, proposal.goal)}). Accept or reject each one; an accepted change goes through the Router’s check, as any save does.`
+                : 'A run proposes where decisions should start; nothing changes until you accept.'
+            }
+            actions={
+              undecided.length > 1 ? (
+                <Button
+                  size="sm"
+                  onClick={() => void decide('accept')}
+                  disabled={!writable || busy !== null}
+                  data-testid="rsi-accept-all"
+                >
+                  {busy === '*' ? <Loader2 className="animate-spin" /> : <Check />} Accept all
+                </Button>
+              ) : null
+            }
+          >
+            <div data-testid="rsi-result">
+              {moving.length ? (
+                <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                  {moving.map((decision, index) => {
+                    const key = changeKey(decision)
+                    const state = proposal?.states?.[key]
+                    return (
+                      <ChangeRow
+                        key={key}
+                        decision={decision}
+                        change={result?.changes?.find((change) => changeKey(change) === key)}
+                        ladder={ladder}
+                        state={state?.state ?? 'proposed'}
+                        invalid={state?.invalid}
+                        at={state?.at}
+                        writable={writable}
+                        busy={busy === key || busy === '*'}
+                        index={index}
+                        onAccept={() => void decide('accept', [key])}
+                        onReject={() => void decide('reject', [key])}
+                      />
+                    )
+                  })}
+                </ul>
+              ) : result ? (
+                <EmptyLine
+                  icon={result.status === 'no_change' ? CircleCheck : CircleDashed}
+                  testId="rsi-result-empty"
+                >
+                  {result.status === 'not_enough_evidence'
+                    ? `Not enough graded answers yet: a decision needs ${result.goal?.min_answers ?? 8} at its start to move.`
+                    : result.summary}
+                </EmptyLine>
+              ) : evidence && !evidence.graded ? (
+                <EmptyLine
+                  icon={CircleDashed}
+                  testId="rsi-empty"
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate('/observe/requests')}
+                    >
+                      <ListTree /> Requests
+                    </Button>
+                  }
+                >
+                  No graded answers yet: grades come from thumbs up or down in the Playground, and
+                  from graders and harnesses through the Router’s outcome API.
+                </EmptyLine>
+              ) : (
+                <EmptyLine icon={Sparkles} testId="rsi-empty">
+                  No run yet: Run reads the graded answers and proposes where each decision should
+                  start.
+                </EmptyLine>
+              )}
+            </div>
+          </Section>
+
+          {staying.length ? (
+            <Section
+              title="Decisions that stay"
+              description="Each with its graded answers at its start against what a move needs."
+            >
+              <StaysTable decisions={staying} ladder={ladder} />
+              {others?.moving ? (
+                <p className="text-xs text-muted-foreground">
+                  {others.moving} more {others.moving === 1 ? 'decision moves' : 'decisions move'}{' '}
+                  along the ladder by itself (escalate, faster and the like), so Self-Evolution
+                  leaves {others.moving === 1 ? 'it' : 'them'} alone.
+                </p>
+              ) : null}
+            </Section>
+          ) : null}
+
+          {status.shadow ? (
+            <ShadowPanel
+              key={`${status.shadow.enabled}-${status.shadow.sample_rate}-${status.shadow.daily_cap}`}
+              shadow={status.shadow}
+              writable={writable}
+              saving={savingShadow}
+              onApply={(draft) => void applyShadow(draft)}
+            />
+          ) : null}
+
+          <Section title="History">
+            {status.history.length ? (
+              <HistoryTimeline history={status.history} />
+            ) : (
+              <EmptyLine icon={CircleDashed} testId="rsi-history-empty">
+                Nothing yet: runs, the changes you accept or reject, and their checks show here.
+              </EmptyLine>
+            )}
+          </Section>
         </div>
       ) : null}
     </PageContainer>

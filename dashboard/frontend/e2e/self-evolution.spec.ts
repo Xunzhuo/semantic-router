@@ -1,182 +1,116 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
-import { mockAuthenticatedAppShell } from './support/auth'
+import { expect, test } from '@playwright/test'
 
-const reply = (route: Route, data: unknown, status = 200) =>
-  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
-
-const goals = [
-  {
-    id: 'balanced',
-    title: 'Balanced',
-    summary: 'Moves a decision when its graded answers clearly ask for it.',
-  },
-  { id: 'quality_first', title: 'Quality first', summary: 'Moves up sooner.' },
-  { id: 'cost_saver', title: 'Cost saver', summary: 'Moves down sooner.' },
-]
-
-const proposal = {
-  id: 'rsi-abc123',
-  created_at: new Date().toISOString(),
-  goal: 'quality_first',
-  result: {
-    status: 'proposed',
-    summary: 'Implement starts a rung higher.',
-    evidence: { records: 40, graded: 39 },
-    ladder: [
-      { rung: 0, label: 'google/gemma-4-E4B-it', models: [] },
-      { rung: 1, label: 'Qwen/Qwen3.6-35B-A3B +1', models: [] },
-      { rung: 2, label: 'Qwen/Qwen3.8-27B', models: [] },
-    ],
-    decisions: [
-      {
-        name: 'implement',
-        description: 'Implementation, on the general level',
-        rung: 1,
-        starts_on: 'vllm-sr/auto +1',
-        ends_on: 'Qwen/Qwen3.8-27B',
-        answers: 12,
-        graded: 12,
-        good_fit: 2,
-        overprovisioned: 0,
-        underpowered: 9,
-        failed: 1,
-        move: 'up',
-        to_rung: 2,
-        reason:
-          '10 of 12 graded answers were underpowered or failed (83%; at least 55% at 95% confidence).',
-      },
-      {
-        name: 'plan',
-        rung: 1,
-        starts_on: 'vllm-sr/auto +1',
-        answers: 12,
-        graded: 12,
-        good_fit: 11,
-        overprovisioned: 1,
-        underpowered: 0,
-        failed: 0,
-        move: null,
-        reason: '11 of 12 graded answers were a good fit.',
-      },
-    ],
-    changes: [{ decision: 'implement', move: 'up', from_rung: 1, to_rung: 2, from: [], to: [] }],
-  },
-}
-
-async function mockSelfEvolution(page: Page, engine = { ready: true }) {
-  await mockAuthenticatedAppShell(page)
-  const state = {
-    engine,
-    recipe: { name: 'software-engineering', title: 'Software Engineering', decisions: 21 },
-    run: { state: 'idle' } as Record<string, unknown>,
-    proposal: undefined as
-      | (typeof proposal & { decided?: string; decided_at?: string })
-      | undefined,
-    history: [] as Record<string, unknown>[],
-    goals,
-    readonly: false,
-  }
-  const calls = { run: [] as unknown[], accept: [] as unknown[], reject: [] as unknown[] }
-  let polls = 0
-  await page.route('**/api/rsi/status', (route) => {
-    if (state.run.state === 'running' && ++polls >= 3) {
-      state.run = { state: 'done', goal: 'quality_first', records: 40 }
-      state.proposal = { ...proposal }
-      state.history = [
-        {
-          at: proposal.created_at,
-          event: 'proposed',
-          goal: 'quality_first',
-          changes: 1,
-          summary: proposal.result.summary,
-        },
-      ]
-    }
-    return reply(route, state)
-  })
-  await page.route('**/api/rsi/run', (route) => {
-    calls.run.push(route.request().postDataJSON())
-    state.run = {
-      state: 'running',
-      phase: 'weighing',
-      goal: 'quality_first',
-      started_at: new Date().toISOString(),
-      records: 40,
-    }
-    return reply(route, { run: state.run }, 202)
-  })
-  for (const decision of ['accept', 'reject'] as const) {
-    await page.route(`**/api/rsi/${decision}`, (route) => {
-      calls[decision].push(route.request().postDataJSON())
-      if (state.proposal) {
-        state.proposal = {
-          ...state.proposal,
-          decided: decision === 'accept' ? 'accepted' : 'rejected',
-          decided_at: new Date().toISOString(),
-        }
-      }
-      return reply(route, { status: decision === 'accept' ? 'success' : 'rejected' })
-    })
-  }
-  return calls
-}
-
-async function gotoSelfEvolution(page: Page) {
-  await page.goto('/routing/self-evolution')
-  await expect(page.getByRole('heading', { name: 'Self-Evolution' })).toBeVisible({
-    timeout: 30_000,
-  })
-}
+import { gotoSelfEvolution, mockSelfEvolution } from './support/selfEvolution'
 
 test.describe('Self-Evolution', () => {
   test('explains a missing engine in one sentence and keeps internals out of the page', async ({
     page,
   }) => {
-    await mockSelfEvolution(page, {
-      ready: false,
-      message:
-        'The Self-Evolution engine needs the Python package numpy, which the Dashboard’s Python doesn’t have. Install it with pip install "recipe-lab[rsi-live]".',
-    } as never)
+    await mockSelfEvolution(page, 'engine-missing')
     await gotoSelfEvolution(page)
     await expect(page.getByTestId('rsi-engine')).toContainText('Python package numpy')
     await expect(page.getByTestId('rsi-run')).toBeDisabled()
-    for (const internal of ['Traceback', 'Workdir', 'PID', 'intent.yaml', 'ledger']) {
+    for (const internal of ['Traceback', 'Workdir', 'PID', 'intent.yaml', 'ledger', 'state.json']) {
       await expect(page.getByText(internal)).toHaveCount(0)
     }
   })
 
-  test('runs with the chosen goal, shows progress and the evidence, and accepts the proposal', async ({
+  test('says in one sentence where graded answers come from when there are none', async ({
     page,
   }) => {
-    const calls = await mockSelfEvolution(page)
+    await mockSelfEvolution(page, 'empty')
     await gotoSelfEvolution(page)
-    await expect(page.getByTestId('rsi-form')).toContainText('Software Engineering')
-    await page.getByRole('radio', { name: /Quality first/ }).click()
+    await expect(page.getByTestId('rsi-summary-graded')).toContainText('0 of 40')
+    await expect(page.getByTestId('rsi-empty')).toContainText('No graded answers yet')
+    await expect(page.getByTestId('rsi-history-empty')).toBeVisible()
+  })
+
+  test('runs with the chosen goal, proposes changes as rows, and accepts one, then the rest', async ({
+    page,
+  }) => {
+    const calls = await mockSelfEvolution(page, 'idle')
+    await gotoSelfEvolution(page)
+    await expect(page.getByTestId('rsi-summary-recipe')).toContainText('Software Engineering')
+    await expect(page.getByTestId('rsi-summary-graded')).toContainText('36 of 40')
+    await page.getByRole('radio', { name: 'Quality first' }).click()
     await page.getByTestId('rsi-run').click()
     await expect(page.getByTestId('rsi-running')).toContainText('Weighing the graded answers')
     expect(calls.run[0]).toEqual({ goal: 'quality_first', min_answers: 8 })
-    const result = page.getByTestId('rsi-result')
-    await expect(result).toContainText('Changes proposed', { timeout: 10_000 })
-    const change = result.getByTestId('rsi-change-implement')
-    await expect(change).toContainText('Starts one rung higher')
-    await expect(change).toContainText('Rung 2 of 3vllm-sr/auto +1')
-    await expect(change).toContainText('Rung 3 of 3Qwen/Qwen3.8-27B')
-    await expect(change).toContainText('9 underpowered')
-    await page.getByTestId('rsi-accept').click()
-    await expect(page.getByTestId('rsi-decided')).toContainText('Accepted')
-    expect(calls.accept[0]).toEqual({ id: 'rsi-abc123' })
+
+    const implement = page.getByTestId('rsi-change-implement')
+    await expect(implement).toContainText('One rung up', { timeout: 10_000 })
+    await expect(implement).toContainText('Graded')
+    await expect(implement.getByTestId('rsi-ladder')).toHaveAttribute(
+      'aria-label',
+      'Ladder: starts on rung 2 of 3 now, rung 3 proposed',
+    )
+    await expect(implement).toContainText('8 underpowered')
+    await expect(implement).toContainText('at least 57% at 95% confidence')
+    const plan = page.getByTestId('rsi-change-plan')
+    await expect(plan).toContainText('Graded and shadow-measured')
+    await expect(plan).toContainText('Shadow, rung below')
+    await expect(page.getByTestId('rsi-stays')).toContainText('Needs 5 more graded answers (3 of 8).')
+    await expect(page.getByTestId('rsi-stays')).toContainText('Already on the lowest rung')
+
+    await page.getByTestId('rsi-accept-implement').click()
+    await expect(implement.getByTestId('rsi-decided')).toContainText('Accepted')
+    expect(calls.accept[0]).toEqual({ id: 'rsi-run-2', decisions: ['implement'] })
+    await expect(page.getByTestId('rsi-accept-all')).toHaveCount(0)
+    await page.getByTestId('rsi-accept-plan').click()
+    await expect(plan.getByTestId('rsi-decided')).toContainText('Accepted')
   })
 
-  test('rejects a proposal and leaves the recipe as it is', async ({ page }) => {
-    const calls = await mockSelfEvolution(page)
+  test('accepts every proposed change at once, or rejects one and leaves it as it is', async ({
+    page,
+  }) => {
+    const calls = await mockSelfEvolution(page, 'result')
     await gotoSelfEvolution(page)
-    await page.getByTestId('rsi-run').click()
-    await expect(page.getByTestId('rsi-result')).toContainText('Changes proposed', {
-      timeout: 10_000,
-    })
-    await page.getByTestId('rsi-reject').click()
-    await expect(page.getByTestId('rsi-decided')).toContainText('Rejected')
-    expect(calls.reject[0]).toEqual({ id: 'rsi-abc123' })
-    expect(calls.accept).toHaveLength(0)
+    await page.getByTestId('rsi-reject-plan').click()
+    await expect(page.getByTestId('rsi-change-plan').getByTestId('rsi-decided')).toContainText(
+      'Rejected',
+    )
+    expect(calls.reject[0]).toEqual({ id: 'rsi-run-1', decisions: ['plan'] })
+    await page.getByTestId('rsi-accept-implement').click()
+    await expect(page.getByTestId('rsi-change-implement')).toContainText('Accepted')
+    expect(calls.accept).toEqual([{ id: 'rsi-run-1', decisions: ['implement'] }])
+  })
+
+  test('shows the checks after Accept, a revert they propose, and the history as a timeline', async ({
+    page,
+  }) => {
+    const calls = await mockSelfEvolution(page, 'history')
+    await gotoSelfEvolution(page)
+    await expect(page.getByTestId('rsi-summary-checks')).toContainText('1 holding, 1 worse')
+    const revert = page.getByTestId('rsi-change-revert:plan')
+    await expect(revert).toContainText('Revert')
+    await expect(revert).toContainText('Check after Accept')
+    await expect(revert).toContainText('7 of 8 fell short after the move')
+    await expect(page.getByTestId('rsi-change-implement')).toContainText('Accepted')
+    const history = page.getByTestId('rsi-history')
+    await expect(history).toContainText('Check: plan revert proposed')
+    await expect(history).toContainText('Check: implement holding')
+    await expect(history).toContainText('Shadow answers on')
+    await page.getByTestId('rsi-accept-revert:plan').click()
+    expect(calls.accept[0]).toEqual({ id: 'rsi-run-1', decisions: ['revert:plan'] })
+  })
+
+  test('turns shadow answers on only through a confirmed change with a rate and a daily cap', async ({
+    page,
+  }) => {
+    const calls = await mockSelfEvolution(page, 'idle')
+    await gotoSelfEvolution(page)
+    const shadow = page.getByTestId('rsi-shadow')
+    await expect(shadow).toContainText('Off')
+    await shadow.getByLabel('Sample rate').fill('20')
+    await shadow.getByLabel('Daily cap').fill('5')
+    await page.getByTestId('rsi-shadow-switch').click()
+    const confirm = page.getByTestId('rsi-shadow-confirm')
+    await expect(confirm).toContainText('3 decisions get a shadow on the rung below its start')
+    await expect(confirm).toContainText('$5.00 a day')
+    expect(calls.shadow).toHaveLength(0)
+    await page.getByTestId('rsi-shadow-apply').click()
+    await expect(shadow).toContainText('On')
+    await expect(page.getByTestId('rsi-shadow-spend')).toContainText('of $5.00')
+    expect(calls.shadow[0]).toEqual({ enabled: true, sample_rate: 0.2, daily_cap: 5 })
   })
 })
