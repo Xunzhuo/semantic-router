@@ -1329,6 +1329,696 @@
         "x-vllm-sr-schema-status": "typed"
       }
     },
+    "/api/decision-model/remote": {
+      "post": {
+        "operationId": "saveRemoteSystemOneDeployment",
+        "summary": "Save a remote System One API as a decision deployment",
+        "description": "Stores a typed key in the instance's key store and declares a provider: systemone deployment that references it, once the Router's validator accepts the configuration; then applies it as any save. Nothing uses the deployment until the default decision model or a signal is bound to it.",
+        "tags": [
+          "decision-model"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "description": "The connection, the deployment name and model, and declared capabilities",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth": {
+                    "type": "object",
+                    "properties": {
+                      "header": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "mode": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mode"
+                    ]
+                  },
+                  "capabilities": {
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "dimensions": {
+                        "type": "integer"
+                      },
+                      "modalities": {
+                        "nullable": true,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "presets": {
+                        "nullable": true,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "question_types": {
+                        "nullable": true,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "deployment": {
+                    "type": "string"
+                  },
+                  "deviations": {
+                    "nullable": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "endpoint": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "replace": {
+                    "type": "boolean"
+                  },
+                  "schema": {
+                    "type": "string"
+                  },
+                  "timeout_ms": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "schema",
+                  "auth",
+                  "name",
+                  "model"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved and applied, with the Router's warnings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Saved; the runtime applies it after a restart, a rollout or the ConfigMap sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid field, or a configuration the Router would refuse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Read-only mode, or the caller's authorization changed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The name is taken, or another configuration change is in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The configuration could not be read, written or applied",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "This instance has no key store it can write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-vllm-sr-permission": "config.write",
+        "x-vllm-sr-sensitivity": "secret",
+        "x-vllm-sr-resource-owner": "config",
+        "x-vllm-sr-audit-mode": "required",
+        "x-vllm-sr-audit-action": "decision_model.remote.save",
+        "x-vllm-sr-csrf": true,
+        "x-vllm-sr-max-body-bytes": 65536,
+        "x-vllm-sr-schema-status": "typed"
+      }
+    },
+    "/api/decision-model/remote/models": {
+      "post": {
+        "operationId": "listRemoteSystemOneModels",
+        "summary": "List a remote System One API's models",
+        "description": "Reads the models listing of a System One API at endpoint, in the protocol schema names (vllm-sr/5.0 or systemone/0.2), with the key the request carries, the saved deployment's key, or none. A typed key is sent once and never stored, logged or returned. listed is false for an endpoint that lists no models.",
+        "tags": [
+          "decision-model"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "description": "The endpoint, protocol, timeout and authentication",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth": {
+                    "type": "object",
+                    "properties": {
+                      "header": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "mode": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mode"
+                    ]
+                  },
+                  "deployment": {
+                    "type": "string"
+                  },
+                  "deviations": {
+                    "nullable": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "endpoint": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "type": "string"
+                  },
+                  "timeout_ms": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "schema",
+                  "auth"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The listed models, with what each card says it answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "latency_ms": {
+                      "type": "integer"
+                    },
+                    "listed": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "models": {
+                      "nullable": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "card": {
+                            "type": "boolean"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "max_input_tokens": {
+                            "type": "integer"
+                          },
+                          "modalities": {
+                            "nullable": true,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "presets": {
+                            "nullable": true,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "question_types": {
+                            "nullable": true,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "card"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "models",
+                    "listed",
+                    "latency_ms"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid field or a restricted endpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or the origin or CSRF check failed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The saved deployment whose key was asked for no longer exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The API is unreachable, refused the key or the request, or answered with no usable answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The API did not answer within the timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-vllm-sr-permission": "config.write",
+        "x-vllm-sr-sensitivity": "sensitive",
+        "x-vllm-sr-resource-owner": "config",
+        "x-vllm-sr-audit-mode": "required",
+        "x-vllm-sr-audit-action": "decision_model.remote.models",
+        "x-vllm-sr-csrf": true,
+        "x-vllm-sr-max-body-bytes": 65536,
+        "x-vllm-sr-schema-status": "typed"
+      }
+    },
+    "/api/decision-model/remote/test": {
+      "post": {
+        "operationId": "testRemoteSystemOneModel",
+        "summary": "Ask a remote System One model a test question",
+        "description": "Asks model a choice and a noul question through the Router's own client for the connection's protocol, and returns its answers and the time the call took. Only the question types the model answers are asked.",
+        "tags": [
+          "decision-model"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "description": "The connection and the model to test",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "auth": {
+                    "type": "object",
+                    "properties": {
+                      "header": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "mode": {
+                        "type": "string"
+                      },
+                      "prefix": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mode"
+                    ]
+                  },
+                  "deployment": {
+                    "type": "string"
+                  },
+                  "deviations": {
+                    "nullable": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "endpoint": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "question_types": {
+                    "nullable": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "schema": {
+                    "type": "string"
+                  },
+                  "timeout_ms": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "schema",
+                  "auth",
+                  "model"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answers and the latency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "answers": {
+                      "nullable": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "choice": {
+                            "type": "string"
+                          },
+                          "confidence": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "error": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "noul": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "probabilities": {
+                            "nullable": true,
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "question": {
+                            "type": "string"
+                          },
+                          "skipped": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "type",
+                          "question"
+                        ]
+                      }
+                    },
+                    "latency_ms": {
+                      "type": "integer"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "passed": {
+                      "type": "boolean"
+                    },
+                    "schema": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "model",
+                    "schema",
+                    "state",
+                    "answers",
+                    "latency_ms",
+                    "passed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid field or a restricted endpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or the origin or CSRF check failed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The saved deployment whose key was asked for no longer exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The API is unreachable, refused the key or the request, or answered with no usable answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The API did not answer within the timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "x-vllm-sr-permission": "config.write",
+        "x-vllm-sr-sensitivity": "sensitive",
+        "x-vllm-sr-resource-owner": "config",
+        "x-vllm-sr-audit-mode": "required",
+        "x-vllm-sr-audit-action": "decision_model.remote.test",
+        "x-vllm-sr-csrf": true,
+        "x-vllm-sr-max-body-bytes": 65536,
+        "x-vllm-sr-schema-status": "typed"
+      }
+    },
     "/api/decision-model/routes": {
       "get": {
         "operationId": "listDecisionRoutes",
@@ -6801,10 +7491,11 @@
         "x-vllm-sr-schema-status": "undocumented"
       }
     },
-    "/api/rsi/intent": {
-      "put": {
-        "operationId": "putApiRsiIntent",
-        "summary": "PUT /api/rsi/intent",
+    "/api/rsi/accept": {
+      "post": {
+        "operationId": "acceptSelfEvolutionProposal",
+        "summary": "Accept a Self-Evolution proposal",
+        "description": "Applies the latest proposal through the Router's validator, as any configuration save is applied. A decision that no longer starts where the proposal found it refuses the whole proposal.",
         "tags": [
           "rsi"
         ],
@@ -6816,115 +7507,236 @@
             "sessionCookie": []
           }
         ],
+        "requestBody": {
+          "description": "The proposal's id",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
-          "default": {
-            "description": "Response body is not yet described by the Dashboard contract."
+          "200": {
+            "description": "Saved and applied, with the Router's warnings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Saved; the runtime applies it after a restart, a rollout or the ConfigMap sync",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The Router would refuse the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or the origin or CSRF check failed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The proposal is no longer the latest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The proposal was decided, or the recipe changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The configuration could not be read, written or applied",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-vllm-sr-permission": "config.deploy",
+        "x-vllm-sr-sensitivity": "secret",
+        "x-vllm-sr-resource-owner": "config",
+        "x-vllm-sr-audit-mode": "required",
+        "x-vllm-sr-audit-action": "rsi.accept",
+        "x-vllm-sr-csrf": true,
+        "x-vllm-sr-max-body-bytes": 65536,
+        "x-vllm-sr-schema-status": "typed"
+      }
+    },
+    "/api/rsi/reject": {
+      "post": {
+        "operationId": "rejectSelfEvolutionProposal",
+        "summary": "Reject a Self-Evolution proposal",
+        "tags": [
+          "rsi"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "requestBody": {
+          "description": "The proposal's id",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or the origin or CSRF check failed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The proposal is no longer the latest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The proposal was already decided",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           }
         },
         "x-vllm-sr-permission": "config.write",
         "x-vllm-sr-sensitivity": "operational",
         "x-vllm-sr-resource-owner": "config",
         "x-vllm-sr-audit-mode": "required",
-        "x-vllm-sr-audit-action": "rsi.intent.update",
-        "x-vllm-sr-csrf": true,
-        "x-vllm-sr-max-body-bytes": 1048576,
-        "x-vllm-sr-schema-status": "undocumented"
-      }
-    },
-    "/api/rsi/loop/start": {
-      "post": {
-        "operationId": "postApiRsiLoopStart",
-        "summary": "POST /api/rsi/loop/start",
-        "tags": [
-          "rsi"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "Response body is not yet described by the Dashboard contract."
-          }
-        },
-        "x-vllm-sr-permission": "config.deploy",
-        "x-vllm-sr-sensitivity": "operational",
-        "x-vllm-sr-resource-owner": "config",
-        "x-vllm-sr-audit-mode": "required",
-        "x-vllm-sr-audit-action": "rsi.loop.start",
+        "x-vllm-sr-audit-action": "rsi.reject",
         "x-vllm-sr-csrf": true,
         "x-vllm-sr-max-body-bytes": 65536,
-        "x-vllm-sr-schema-status": "undocumented"
-      }
-    },
-    "/api/rsi/loop/stop": {
-      "post": {
-        "operationId": "postApiRsiLoopStop",
-        "summary": "POST /api/rsi/loop/stop",
-        "tags": [
-          "rsi"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "Response body is not yet described by the Dashboard contract."
-          }
-        },
-        "x-vllm-sr-permission": "config.deploy",
-        "x-vllm-sr-sensitivity": "operational",
-        "x-vllm-sr-resource-owner": "config",
-        "x-vllm-sr-audit-mode": "required",
-        "x-vllm-sr-audit-action": "rsi.loop.stop",
-        "x-vllm-sr-csrf": true,
-        "x-vllm-sr-max-body-bytes": 65536,
-        "x-vllm-sr-schema-status": "undocumented"
-      }
-    },
-    "/api/rsi/rollback": {
-      "post": {
-        "operationId": "postApiRsiRollback",
-        "summary": "POST /api/rsi/rollback",
-        "tags": [
-          "rsi"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          },
-          {
-            "sessionCookie": []
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "Response body is not yet described by the Dashboard contract."
-          }
-        },
-        "x-vllm-sr-permission": "config.deploy",
-        "x-vllm-sr-sensitivity": "operational",
-        "x-vllm-sr-resource-owner": "config",
-        "x-vllm-sr-audit-mode": "required",
-        "x-vllm-sr-audit-action": "rsi.rollback",
-        "x-vllm-sr-csrf": true,
-        "x-vllm-sr-max-body-bytes": 65536,
-        "x-vllm-sr-schema-status": "undocumented"
+        "x-vllm-sr-schema-status": "typed"
       }
     },
     "/api/rsi/run": {
       "post": {
-        "operationId": "postApiRsiRun",
-        "summary": "POST /api/rsi/run",
+        "operationId": "runSelfEvolution",
+        "summary": "Start a Self-Evolution run",
+        "description": "Reads Router Replay's graded answers and the active recipe, and proposes where each decision should start on the recipe's ladder. It runs in the background and never changes the configuration.",
         "tags": [
           "rsi"
         ],
@@ -6936,9 +7748,95 @@
             "sessionCookie": []
           }
         ],
+        "requestBody": {
+          "description": "The goal and the graded answers a decision needs to move",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "goal": {
+                    "type": "string"
+                  },
+                  "min_answers": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "default": {
-            "description": "Response body is not yet described by the Dashboard contract."
+          "202": {
+            "description": "The run started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown goal or an out-of-range number of answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Read-only mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The engine can't run here, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "nullable": true,
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           }
         },
         "x-vllm-sr-permission": "config.deploy",
@@ -6948,13 +7846,14 @@
         "x-vllm-sr-audit-action": "rsi.run",
         "x-vllm-sr-csrf": true,
         "x-vllm-sr-max-body-bytes": 65536,
-        "x-vllm-sr-schema-status": "undocumented"
+        "x-vllm-sr-schema-status": "typed"
       }
     },
     "/api/rsi/status": {
       "get": {
-        "operationId": "getApiRsiStatus",
-        "summary": "GET /api/rsi/status",
+        "operationId": "getSelfEvolutionStatus",
+        "summary": "Self-Evolution status",
+        "description": "Whether the engine can run here (and if not, why), the active recipe, the latest run's progress, its proposal and the history of runs and decisions.",
         "tags": [
           "rsi"
         ],
@@ -6967,8 +7866,195 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": "Response body is not yet described by the Dashboard contract."
+          "200": {
+            "description": "The page's state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "engine": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        },
+                        "ready": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ready"
+                      ]
+                    },
+                    "goals": {
+                      "nullable": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "summary"
+                        ]
+                      }
+                    },
+                    "history": {
+                      "nullable": true,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "changes": {
+                            "type": "integer"
+                          },
+                          "event": {
+                            "type": "string"
+                          },
+                          "goal": {
+                            "type": "string"
+                          },
+                          "proposal_id": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "event"
+                        ]
+                      }
+                    },
+                    "proposal": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "decided": {
+                          "type": "string"
+                        },
+                        "decided_at": {
+                          "type": "string"
+                        },
+                        "goal": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "invalid": {
+                          "type": "string"
+                        },
+                        "result": {}
+                      },
+                      "required": [
+                        "id",
+                        "created_at",
+                        "goal",
+                        "result"
+                      ]
+                    },
+                    "readonly": {
+                      "type": "boolean"
+                    },
+                    "recipe": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "decisions": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "title",
+                        "decisions"
+                      ]
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "finished_at": {
+                          "type": "string"
+                        },
+                        "goal": {
+                          "type": "string"
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "records": {
+                          "type": "integer"
+                        },
+                        "started_at": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "engine",
+                    "run",
+                    "history",
+                    "goals",
+                    "readonly"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks the permission, or the origin or CSRF check failed",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "x-vllm-sr-permission": "config.read",
@@ -6976,7 +8062,7 @@
         "x-vllm-sr-resource-owner": "config",
         "x-vllm-sr-audit-mode": "none",
         "x-vllm-sr-csrf": false,
-        "x-vllm-sr-schema-status": "undocumented"
+        "x-vllm-sr-schema-status": "typed"
       }
     },
     "/api/services": {

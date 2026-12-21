@@ -60,3 +60,13 @@ it('keeps the live recipe setup run out of fixture CI', () => {
     new Set(['recipe-setup-live.spec.ts']),
   )
 }, 45000)
+
+it('keeps the live decision model and Self-Evolution runs out of fixture CI', () => {
+  for (const name of ['decision-remote', 'self-evolution']) {
+    const fixture = inventoryFiles('playwright.config.ts', `e2e/${name}`)
+    expect(fixture.has(`${name}-live.spec.ts`)).toBe(false)
+    expect(inventoryFiles(`playwright.${name}-live.config.ts`, `e2e/${name}`)).toEqual(
+      new Set([`${name}-live.spec.ts`]),
+    )
+  }
+}, 45000)

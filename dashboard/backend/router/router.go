@@ -85,7 +85,7 @@ func Setup(cfg *config.Config, setupResolver *setupmode.Resolver) *Server {
 		clientNetworks:           clientNetworks,
 	})
 	registerSRBenchRoutes(mux, cfg)
-	rsiHandler := registerRSIRoutes(mux, cfg)
+	rsiHandler := registerRSIRoutes(mux, cfg, recipeStore)
 	mcpManager := SetupMCP(mux, cfg, wf)
 	setupTrainingRoutes(mux, cfg, wf)
 	registerProxyRoutes(mux, cfg, authSvc, setupResolver, recipeStore)

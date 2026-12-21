@@ -1,726 +1,645 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
 import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  History,
+  Loader2,
   Play,
-  RefreshCw,
-  RotateCcw,
-  Save,
   Sparkles,
-  Square,
-  Zap,
+  X,
 } from 'lucide-react'
 import {
   Alert,
   Badge,
   Button,
   Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   EmptyState,
+  Field,
+  IconTile,
   Input,
-  Label,
   PageContainer,
   PageHeader,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  RadioGroup,
+  RadioGroupItem,
   Skeleton,
-  Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  StatusDot,
   cn,
   toast,
 } from '../ui'
 import { useAuthUser } from '../contexts/AuthContext'
 import { useReadonly } from '../contexts/ReadonlyContext'
-import { canDeployConfig, canWriteConfig } from '../utils/accessControl'
-import { withBasePath } from '../utils/basePath'
+import { canDeployConfig } from '../utils/accessControl'
+import { readDecisionModelApplyResult } from './decisionModelManagement'
+import {
+  RESULT_TITLES,
+  RUN_PHASES,
+  VERDICTS,
+  goalTitle,
+  historyTitle,
+  phaseStates,
+  relativeTime,
+  rungTitle,
+  verdictSegments,
+  type RSIChange,
+  type RSIDecisionEvidence,
+  type RSIProposal,
+  type RSIStatus,
+} from './selfEvolutionSupport'
 
-export interface RSIPresetInfo {
-  id: string
-  label: string
-  description: string
-}
+const STATUS_PATH = '/api/rsi/status'
 
-export interface RSIIntentDTO {
-  name: string
-  preset: string
-  autonomy_mode: string
-  min_quality?: number
-  max_cost_per_1k?: number
-  max_p95_ms?: number
-  max_error_rate?: number
-  decision_backend: string
-  decision_model?: string
-  decision_url?: string
-  explore_rate: number
-  live_canary: boolean
-  proposer: string
-}
-
-export interface RSILoopState {
-  running: boolean
-  pid?: number
-  every_seconds?: number
-  started_at?: string
-  last_error?: string
-  last_output?: string
-}
-
-export interface RSIActiveVersion {
-  id: string
-  parent_id?: string
-  candidate_id?: string
-  config_digest?: string
-  traffic_mode?: string
-  decisions?: number
-}
-
-export interface RSILedgerEntry {
-  timestamp?: string
-  kind: string
-  payload?: Record<string, unknown>
-}
-
-export interface RSIStatusResponse {
-  workdir: string
-  intent_path: string
-  configured: boolean
-  readonly: boolean
-  intent: RSIIntentDTO
-  active_version?: RSIActiveVersion | null
-  loop: RSILoopState
-  ledger: RSILedgerEntry[]
-  presets: RSIPresetInfo[]
-}
-
-const AUTONOMY_MODES = [
-  { value: 'observe', label: 'Observe (diagnose only)' },
-  { value: 'propose', label: 'Propose (generate candidates only)' },
-  { value: 'shadow', label: 'Shadow (replay gate, no live traffic)' },
-  { value: 'canary', label: 'Canary (scoped live validation)' },
-  { value: 'auto', label: 'Auto (full closed-loop promotion)' },
-]
-
-const DECISION_BACKENDS = [
-  { value: 'auto', label: 'Auto (local d3 -> hosted d3)' },
-  { value: 'hosted_d3', label: 'Hosted d3 (vllm-sr/d3-flash)' },
-  { value: 'local_d3', label: 'Local d3 server' },
-  { value: 'router_llm', label: 'Router internal LLM (vllm-sr/rsi-internal)' },
-  { value: 'openai_chat', label: 'OpenAI-compatible chat LLM' },
-  { value: 'none', label: 'None (STAGE-BO continuous tuning only)' },
-]
-
-function parseOptionalNumber(raw: string): number | undefined {
-  const trimmed = raw.trim()
-  if (!trimmed) return undefined
-  const num = Number(trimmed)
-  return Number.isFinite(num) ? num : undefined
-}
-
-export function summarizeLedgerPayload(payload?: Record<string, unknown>): string {
-  if (!payload) return '-'
-  const parts: string[] = []
-  if (typeof payload.status === 'string') parts.push(`status=${payload.status}`)
-  if (typeof payload.version === 'string') parts.push(`version=${payload.version}`)
-  const metrics = (payload.metrics as Record<string, unknown> | undefined) ?? payload
-  if (typeof metrics.quality === 'number') {
-    parts.push(`quality=${(metrics.quality * 100).toFixed(1)}%`)
-  }
-  if (typeof metrics.cost === 'number') {
-    parts.push(`cost=$${(metrics.cost * 1000).toFixed(3)}/1k`)
-  }
-  if (typeof metrics.p95_ms === 'number' && metrics.p95_ms > 0) {
-    parts.push(`p95=${metrics.p95_ms.toFixed(0)}ms`)
-  }
-  if (typeof payload.detail === 'string' && payload.detail) {
-    parts.push(payload.detail.slice(0, 120))
-  }
-  if (parts.length > 0) return parts.join(' | ')
-  const raw = JSON.stringify(payload)
-  return raw.length > 140 ? `${raw.slice(0, 140)}...` : raw
-}
-
-async function readAPIError(res: Response): Promise<string> {
+async function readError(response: Response): Promise<string> {
   try {
-    const data = (await res.json()) as { error?: string; message?: string }
-    if (data.error) return data.error
-    if (data.message) return data.message
+    const data = (await response.json()) as { message?: string; error?: string }
+    return data.message || data.error || `HTTP ${response.status}`
   } catch {
-    // fall back to text
+    return `HTTP ${response.status}`
   }
-  return `HTTP ${res.status}`
 }
 
-const SelfEvolutionPage: React.FC = () => {
+async function post(path: string, body: unknown): Promise<Response> {
+  return fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+function VerdictBar({ decision }: { decision: RSIDecisionEvidence }) {
+  const segments = verdictSegments(decision)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div
+        className="flex h-2 overflow-hidden rounded-full bg-secondary"
+        role="img"
+        aria-label={segments
+          .map((segment) => `${segment.count} ${segment.label.toLowerCase()}`)
+          .join(', ')}
+      >
+        {segments.map((segment) => (
+          <motion.span
+            key={segment.key}
+            className={cn('h-full', segment.className)}
+            initial={{ width: 0 }}
+            animate={{ width: `${segment.share * 100}%` }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          />
+        ))}
+      </div>
+      <span className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
+        {VERDICTS.map((verdict) => (
+          <span key={verdict.key} className="inline-flex items-center gap-1 tabular">
+            <span className={cn('size-2 rounded-full', verdict.className)} />
+            {decision[verdict.key]} {verdict.label.toLowerCase()}
+          </span>
+        ))}
+      </span>
+    </div>
+  )
+}
+
+function ChangeCard({
+  decision,
+  change,
+  rungs,
+  index,
+}: {
+  decision: RSIDecisionEvidence
+  change?: RSIChange
+  rungs?: number
+  index: number
+}) {
+  const up = decision.move === 'up'
+  return (
+    <motion.article
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.05, duration: 0.3 }}
+      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+      data-testid={`rsi-change-${decision.name}`}
+    >
+      <div className="flex items-start gap-3">
+        <IconTile icon={up ? ArrowUp : ArrowDown} tone={up ? 'orange' : 'teal'} size="sm" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[13px] font-semibold">{decision.name}</span>
+            <Badge tone={up ? 'warning' : 'teal'} size="sm">
+              {up ? 'Starts one rung higher' : 'Starts one rung lower'}
+            </Badge>
+          </span>
+          {decision.description ? (
+            <span className="text-xs text-muted-foreground">{decision.description}</span>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+        <span className="flex flex-col gap-0.5 rounded-md border border-border bg-surface-subtle px-2 py-1">
+          <span className="text-[11px] text-subtle-foreground">
+            {rungTitle(decision.rung, rungs)}
+          </span>
+          <span className="font-mono text-muted-foreground line-through decoration-muted-foreground/50">
+            {decision.starts_on}
+          </span>
+        </span>
+        <ArrowRight className="size-3.5 text-subtle-foreground" />
+        <span className="flex flex-col gap-0.5 rounded-md border border-primary/40 bg-primary-soft px-2 py-1">
+          <span className="text-[11px] text-subtle-foreground">
+            {rungTitle(decision.to_rung, rungs)}
+          </span>
+          <span className="font-mono font-medium">{decision.ends_on}</span>
+        </span>
+      </div>
+      <VerdictBar decision={decision} />
+      <p className="text-xs leading-relaxed text-muted-foreground">{decision.reason}</p>
+      {change?.no_reading_start ? (
+        <p className="rounded-lg bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          Instructions System One gives no reading (its call failed, timed out or wasn’t sure) start
+          on {decision.name}’s first model too, so that start moves with it.
+        </p>
+      ) : null}
+    </motion.article>
+  )
+}
+
+function ProposalCard({
+  proposal,
+  goals,
+  writable,
+  busy,
+  onAccept,
+  onReject,
+}: {
+  proposal: RSIProposal
+  goals: RSIStatus['goals']
+  writable: boolean
+  busy: 'accept' | 'reject' | null
+  onAccept: () => void
+  onReject: () => void
+}) {
+  const result = proposal.result
+  const moving = (result.decisions ?? []).filter((decision) => decision.move)
+  const staying = (result.decisions ?? []).filter((decision) => !decision.move)
+  const proposed = result.status === 'proposed'
+  const tone = proposed ? 'brand' : result.status === 'no_change' ? 'success' : 'neutral'
+  return (
+    <Card className="gap-0 overflow-hidden p-0" data-testid="rsi-result">
+      <div
+        className={cn(
+          'flex flex-wrap items-start gap-3 border-b border-border px-5 py-4',
+          tone === 'brand'
+            ? 'bg-primary-soft/40'
+            : tone === 'success'
+              ? 'bg-success-soft/40'
+              : 'bg-surface-subtle',
+        )}
+      >
+        {proposed ? (
+          <IconTile icon={Sparkles} tone="violet" size="md" />
+        ) : result.status === 'no_change' ? (
+          <IconTile icon={CircleCheck} tone="green" size="md" />
+        ) : (
+          <IconTile icon={CircleAlert} tone="slate" size="md" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[15px] font-semibold">{RESULT_TITLES[result.status]}</span>
+          <span className="text-[13px] text-muted-foreground">{result.summary}</span>
+          <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-subtle-foreground">
+            <span>{goalTitle(goals, proposal.goal)}</span>
+            {result.evidence ? (
+              <span className="tabular">
+                {result.evidence.graded} graded of {result.evidence.records} answers
+              </span>
+            ) : null}
+            <span>{relativeTime(proposal.created_at)}</span>
+          </span>
+        </div>
+        {proposal.decided ? (
+          <Badge
+            tone={proposal.decided === 'accepted' ? 'success' : 'outline'}
+            data-testid="rsi-decided"
+          >
+            {proposal.decided === 'accepted' ? <Check /> : <X />}
+            {proposal.decided === 'accepted' ? 'Accepted' : 'Rejected'}{' '}
+            {relativeTime(proposal.decided_at)}
+          </Badge>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-4 px-5 py-4">
+        {proposal.invalid ? (
+          <Alert tone="warning" title="This change can’t be applied">
+            {proposal.invalid}
+          </Alert>
+        ) : null}
+        {moving.length ? (
+          <div className="flex flex-col gap-3">
+            {moving.map((decision, index) => (
+              <ChangeCard
+                key={decision.name}
+                decision={decision}
+                change={result.changes?.find((change) => change.decision === decision.name)}
+                rungs={result.ladder?.length}
+                index={index}
+              />
+            ))}
+          </div>
+        ) : null}
+        {staying.length ? (
+          <Collapsible defaultOpen={!moving.length}>
+            <CollapsibleTrigger className="group flex w-full items-center gap-2 text-left text-[13px] font-medium">
+              <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />
+              {moving.length
+                ? 'Decisions that stay where they start'
+                : 'What the graded answers say'}
+              <span className="text-xs font-normal text-subtle-foreground">{staying.length}</span>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <ul className="mt-2 overflow-hidden rounded-xl border border-border">
+                {staying.map((decision) => (
+                  <li
+                    key={decision.name}
+                    className="grid grid-cols-1 gap-2 border-b border-border px-3.5 py-2.5 last:border-0 sm:grid-cols-[180px_minmax(0,1fr)]"
+                  >
+                    <span className="flex flex-col">
+                      <span className="font-mono text-[12.5px] font-medium">{decision.name}</span>
+                      <span className="truncate text-[11.5px] text-subtle-foreground">
+                        {rungTitle(decision.rung, result.ladder?.length)} · {decision.starts_on}
+                      </span>
+                    </span>
+                    <span className="flex flex-col gap-1.5">
+                      {decision.graded ? <VerdictBar decision={decision} /> : null}
+                      <span className="text-xs text-muted-foreground">{decision.reason}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
+      </div>
+      {proposed && !proposal.decided ? (
+        <div className="flex flex-wrap items-center gap-3 border-t border-border bg-surface-subtle/60 px-5 py-3">
+          <span className="text-xs text-muted-foreground">
+            Accepting checks the change with the Router and applies it, as any save does.
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            <Button
+              variant="ghost"
+              onClick={onReject}
+              disabled={!writable || busy !== null}
+              data-testid="rsi-reject"
+            >
+              {busy === 'reject' ? <Loader2 className="animate-spin" /> : <X />}
+              Reject
+            </Button>
+            <Button
+              onClick={onAccept}
+              disabled={!writable || busy !== null || Boolean(proposal.invalid)}
+              data-testid="rsi-accept"
+            >
+              {busy === 'accept' ? <Loader2 className="animate-spin" /> : <Check />}
+              {moving.length === 1 ? 'Accept the change' : 'Accept the changes'}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
+function RunningCard({ status }: { status: RSIStatus }) {
+  const states = phaseStates(status.run.phase)
+  return (
+    <Card className="gap-4 p-5" data-testid="rsi-running">
+      <div className="flex items-center gap-3">
+        <span className="grid size-9 place-items-center rounded-lg bg-primary-soft">
+          <Loader2 className="size-4 animate-spin text-primary" />
+        </span>
+        <div className="flex flex-col">
+          <span className="text-[15px] font-semibold">Running</span>
+          <span className="text-xs text-muted-foreground">
+            {goalTitle(status.goals, status.run.goal)} · started{' '}
+            {relativeTime(status.run.started_at)}
+          </span>
+        </div>
+      </div>
+      <ol className="flex flex-col gap-2">
+        {RUN_PHASES.map((phase, index) => (
+          <li
+            key={phase.id}
+            className="flex items-center gap-2.5 text-[13px]"
+            data-state={states[index]}
+          >
+            <span
+              className={cn(
+                'grid size-5 place-items-center rounded-full',
+                states[index] === 'done'
+                  ? 'bg-success text-white'
+                  : states[index] === 'current'
+                    ? 'bg-primary-soft text-primary'
+                    : 'bg-secondary text-subtle-foreground',
+              )}
+            >
+              {states[index] === 'done' ? (
+                <Check className="size-3" />
+              ) : states[index] === 'current' ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <span className="size-1.5 rounded-full bg-current" />
+              )}
+            </span>
+            <span className={cn(states[index] === 'upcoming' && 'text-muted-foreground')}>
+              {phase.label}
+            </span>
+            {phase.id === 'weighing' && status.run.records ? (
+              <span className="text-xs tabular text-subtle-foreground">
+                {status.run.records} answers
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
+export default function SelfEvolutionPage() {
   const user = useAuthUser()
   const { isReadonly } = useReadonly()
-  const [status, setStatus] = useState<RSIStatusResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [status, setStatus] = useState<RSIStatus | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [goal, setGoal] = useState('balanced')
+  const [minAnswers, setMinAnswers] = useState('8')
+  const [starting, setStarting] = useState(false)
+  const [busy, setBusy] = useState<'accept' | 'reject' | null>(null)
 
-  // Editable form state synced from status.intent
-  const [name, setName] = useState('default')
-  const [preset, setPreset] = useState('balanced')
-  const [autonomyMode, setAutonomyMode] = useState('shadow')
-  const [minQuality, setMinQuality] = useState('')
-  const [maxCostPer1K, setMaxCostPer1K] = useState('')
-  const [maxP95Ms, setMaxP95Ms] = useState('')
-  const [maxErrorRate, setMaxErrorRate] = useState('')
-  const [decisionBackend, setDecisionBackend] = useState('auto')
-  const [decisionModel, setDecisionModel] = useState('')
-  const [decisionURL, setDecisionURL] = useState('')
-  const [exploreRate, setExploreRate] = useState('0.3')
-  const [liveCanary, setLiveCanary] = useState(true)
-  const [loopEvery, setLoopEvery] = useState('300')
-
-  const hydrateForm = useCallback((next: RSIStatusResponse) => {
-    const it = next.intent
-    setName(it.name || 'default')
-    setPreset(it.preset || 'balanced')
-    setAutonomyMode(it.autonomy_mode || 'shadow')
-    setMinQuality(it.min_quality != null ? String(it.min_quality) : '')
-    setMaxCostPer1K(it.max_cost_per_1k != null ? String(it.max_cost_per_1k) : '')
-    setMaxP95Ms(it.max_p95_ms != null ? String(it.max_p95_ms) : '')
-    setMaxErrorRate(it.max_error_rate != null ? String(it.max_error_rate) : '')
-    setDecisionBackend(it.decision_backend || 'auto')
-    setDecisionModel(it.decision_model || '')
-    setDecisionURL(it.decision_url || '')
-    setExploreRate(String(it.explore_rate ?? 0.3))
-    setLiveCanary(Boolean(it.live_canary))
-    if (next.loop.every_seconds) {
-      setLoopEvery(String(next.loop.every_seconds))
+  const refresh = useCallback(async () => {
+    try {
+      const response = await fetch(STATUS_PATH, { headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error(await readError(response))
+      setStatus((await response.json()) as RSIStatus)
+      setLoadError(null)
+    } catch (cause) {
+      setLoadError(
+        cause instanceof Error ? cause.message : 'Self-Evolution’s state is unavailable.',
+      )
     }
   }, [])
 
-  const fetchStatus = useCallback(
-    async (syncForm: boolean) => {
-      try {
-        const res = await fetch(withBasePath('/api/rsi/status'))
-        if (!res.ok) {
-          throw new Error(await readAPIError(res))
-        }
-        const data = (await res.json()) as RSIStatusResponse
-        setStatus(data)
-        setError(null)
-        if (syncForm) hydrateForm(data)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load self-evolution status')
-      } finally {
-        setLoading(false)
-      }
-    },
-    [hydrateForm],
-  )
-
   useEffect(() => {
-    void fetchStatus(true)
-  }, [fetchStatus])
+    void refresh()
+  }, [refresh])
+  const running = status?.run.state === 'running'
+  useEffect(() => {
+    if (!running) return
+    const timer = window.setInterval(() => void refresh(), 1000)
+    return () => window.clearInterval(timer)
+  }, [running, refresh])
 
-  const effectiveReadonly = isReadonly || Boolean(status?.readonly)
-  const allowWrite = !effectiveReadonly && canWriteConfig(user)
-  const allowDeploy = !effectiveReadonly && canDeployConfig(user)
+  const writable = !isReadonly && !status?.readonly && canDeployConfig(user)
+  const answers = Number(minAnswers)
+  const answersError =
+    !Number.isInteger(answers) || answers < 1 || answers > 1000
+      ? 'Choose between 1 and 1000.'
+      : undefined
 
-  const handleSaveIntent = async () => {
-    setSaving(true)
+  const run = async () => {
+    if (answersError) return
+    setStarting(true)
     try {
-      const payload: RSIIntentDTO = {
-        name: name.trim() || 'default',
-        preset,
-        autonomy_mode: autonomyMode,
-        min_quality: parseOptionalNumber(minQuality),
-        max_cost_per_1k: parseOptionalNumber(maxCostPer1K),
-        max_p95_ms: parseOptionalNumber(maxP95Ms),
-        max_error_rate: parseOptionalNumber(maxErrorRate),
-        decision_backend: decisionBackend,
-        decision_model: decisionModel.trim() || undefined,
-        decision_url: decisionURL.trim() || undefined,
-        explore_rate: parseOptionalNumber(exploreRate) ?? 0.3,
-        live_canary: liveCanary,
-        proposer: 'd3_stage_bo',
-      }
-      const res = await fetch(withBasePath('/api/rsi/intent'), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+      const response = await post('/api/rsi/run', { goal, min_answers: answers })
+      if (!response.ok) throw new Error(await readError(response))
+      await refresh()
+    } catch (cause) {
+      toast.error('The run didn’t start', {
+        description: cause instanceof Error ? cause.message : undefined,
       })
-      if (!res.ok) {
-        throw new Error(await readAPIError(res))
-      }
-      const next = (await res.json()) as RSIStatusResponse
-      setStatus(next)
-      hydrateForm(next)
-      toast.success('Self-evolution intent saved')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save intent')
     } finally {
-      setSaving(false)
+      setStarting(false)
     }
   }
 
-  const handleRunOnce = async () => {
-    setBusyAction('run')
+  const decide = async (decision: 'accept' | 'reject') => {
+    if (!status?.proposal) return
+    setBusy(decision)
     try {
-      const res = await fetch(withBasePath('/api/rsi/run'), { method: 'POST' })
-      if (!res.ok) {
-        throw new Error(await readAPIError(res))
+      const response = await post(`/api/rsi/${decision}`, { id: status.proposal.id })
+      if (decision === 'accept') {
+        const applied = await readDecisionModelApplyResult(response)
+        toast.success('Accepted and applied', {
+          description:
+            applied.status === 'success'
+              ? 'The Router took the change; new requests start on the new rungs.'
+              : applied.message,
+        })
+      } else {
+        if (!response.ok) throw new Error(await readError(response))
+        toast.success('Proposal rejected', { description: 'The recipe stays as it is.' })
       }
-      const data = (await res.json()) as { state?: RSIStatusResponse }
-      if (data.state) setStatus(data.state)
-      toast.success('Completed one self-evolution round')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Evolution round failed')
-      void fetchStatus(false)
+    } catch (cause) {
+      toast.error(
+        decision === 'accept' ? 'The change wasn’t applied' : 'The proposal wasn’t rejected',
+        {
+          description: cause instanceof Error ? cause.message : undefined,
+        },
+      )
     } finally {
-      setBusyAction(null)
+      setBusy(null)
+      void refresh()
     }
   }
 
-  const handleToggleLoop = async () => {
-    const running = Boolean(status?.loop.running)
-    setBusyAction(running ? 'stop' : 'start')
-    try {
-      const endpoint = running ? '/api/rsi/loop/stop' : '/api/rsi/loop/start'
-      const res = await fetch(withBasePath(endpoint), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: running
-          ? undefined
-          : JSON.stringify({ every_seconds: parseOptionalNumber(loopEvery) ?? 300 }),
-      })
-      if (!res.ok) {
-        throw new Error(await readAPIError(res))
-      }
-      await fetchStatus(false)
-      toast.success(running ? 'Continuous evolution stopped' : 'Continuous evolution started')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update loop state')
-    } finally {
-      setBusyAction(null)
-    }
-  }
-
-  const handleRollback = async () => {
-    setBusyAction('rollback')
-    try {
-      const res = await fetch(withBasePath('/api/rsi/rollback'), { method: 'POST' })
-      if (!res.ok) {
-        throw new Error(await readAPIError(res))
-      }
-      const data = (await res.json()) as { state?: RSIStatusResponse }
-      if (data.state) setStatus(data.state)
-      toast.success('Rolled back to previous active version')
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Rollback failed')
-    } finally {
-      setBusyAction(null)
-    }
-  }
-
-  if (loading) {
+  if (!status && !loadError) {
     return (
       <PageContainer>
-        <div className="space-y-4">
-          <Skeleton className="h-12 w-72" />
-          <Skeleton className="h-64 w-full" />
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-12 w-80" />
+          <Skeleton className="h-72 w-full" />
         </div>
       </PageContainer>
     )
   }
 
-  const presets = status?.presets ?? []
-  const loop = status?.loop
-
+  const goals = status?.goals ?? []
+  const proposal = status?.proposal
   return (
     <PageContainer>
       <PageHeader
-        title="Self-Evolution (RSI)"
-        description="Continuously evolve routing recipes under quality, cost, and latency constraints using STAGE-BO and a pluggable decision model."
-        icon={<Sparkles className="h-5 w-5" />}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void fetchStatus(false)}
-              disabled={busyAction !== null}
-            >
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-              Refresh
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void handleRunOnce()}
-              disabled={!allowDeploy || !status?.configured || busyAction !== null}
-            >
-              <Zap className="mr-1.5 h-3.5 w-3.5" />
-              {busyAction === 'run' ? 'Running...' : 'Run Once'}
-            </Button>
-            <Button
-              variant={loop?.running ? 'destructive' : 'default'}
-              size="sm"
-              onClick={() => void handleToggleLoop()}
-              disabled={!allowDeploy || !status?.configured || busyAction !== null}
-            >
-              {loop?.running ? (
-                <>
-                  <Square className="mr-1.5 h-3.5 w-3.5" />
-                  Stop Loop
-                </>
-              ) : (
-                <>
-                  <Play className="mr-1.5 h-3.5 w-3.5" />
-                  Start Loop
-                </>
-              )}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void handleRollback()}
-              disabled={!allowDeploy || !status?.active_version || busyAction !== null}
-            >
-              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              Rollback
-            </Button>
-          </div>
-        }
+        icon={<IconTile icon={Sparkles} tone="violet" size="lg" />}
+        title="Self-Evolution"
+        description="Tunes where each decision of your recipe starts on its model ladder, from the answers people and graders marked in Router Replay. Run it once real traffic is graded; nothing changes until you accept."
       />
-
-      {error && (
-        <Alert tone="danger" className="mb-4">
-          {error}
+      {loadError ? (
+        <Alert tone="danger" title="Self-Evolution’s state is unavailable" className="mb-4">
+          {loadError}
         </Alert>
-      )}
-
-      {effectiveReadonly && (
-        <Alert className="mb-4">
-          Dashboard is in read-only mode. Intent editing and evolution triggers are disabled.
-        </Alert>
-      )}
-
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Loop State</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Badge tone={loop?.running ? 'success' : 'neutral'}>
-                {loop?.running ? 'Running' : 'Idle'}
-              </Badge>
-              {loop?.pid ? (
-                <span className="text-xs font-normal text-muted-foreground">PID {loop.pid}</span>
-              ) : null}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Algorithm: <code>d3_stage_bo</code>
-            {loop?.every_seconds ? ` | Every ${loop.every_seconds}s` : ''}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Active Evolved Version</CardDescription>
-            <CardTitle className="text-base">
-              {status?.active_version?.id ?? 'Not bootstrapped'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {status?.active_version
-              ? `Decisions: ${status.active_version.decisions ?? 0} | Mode: ${status.active_version.traffic_mode || 'full'}`
-              : 'Save an intent and run once to bootstrap V0.'}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Workdir</CardDescription>
-            <CardTitle className="truncate text-sm font-mono">
-              {status?.workdir || '-'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            {status?.configured ? 'Intent saved on disk' : 'No intent.yaml saved yet'}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle>Optimization Intent</CardTitle>
-            <CardDescription>
-              Pick one strategy preset and optional hard caps. RSI writes versioned recipes
-              automatically.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div>
-              <Label className="mb-2 block">Strategy Preset</Label>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {presets.map((p) => {
-                  const selected = preset === p.id
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      disabled={!allowWrite}
-                      onClick={() => setPreset(p.id)}
-                      className={cn(
-                        'rounded-lg border p-3 text-left transition-colors',
-                        selected
-                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                          : 'border-border hover:bg-muted/40',
-                        !allowWrite && 'cursor-not-allowed opacity-60',
-                      )}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">{p.label}</span>
-                        {selected && <Badge tone="brand">Selected</Badge>}
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>
-                    </button>
-                  )
-                })}
-              </div>
+      ) : null}
+      {status && !status.engine.ready ? (
+        <div className="mb-4" data-testid="rsi-engine">
+          <Alert tone="danger" title="The Self-Evolution engine isn’t available">
+            {status.engine.message}
+          </Alert>
+        </div>
+      ) : null}
+      {status ? (
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+          <Card className="gap-5 p-5" data-testid="rsi-form">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-subtle-foreground">Recipe</span>
+              {status.recipe ? (
+                <span className="flex items-center gap-2.5">
+                  <StatusDot tone="success" />
+                  <span className="text-[14px] font-semibold">{status.recipe.title}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {status.recipe.decisions} decisions
+                  </span>
+                </span>
+              ) : (
+                <span className="text-[13px] text-muted-foreground">No active recipe</span>
+              )}
             </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-min-quality">Min Quality (0 - 1, optional)</Label>
-                <Input
-                  id="rsi-min-quality"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="1"
-                  placeholder="e.g. 0.78"
-                  value={minQuality}
-                  onChange={(e) => setMinQuality(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-max-cost">Max Cost ($ / 1k req, optional)</Label>
-                <Input
-                  id="rsi-max-cost"
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  placeholder="e.g. 4.0"
-                  value={maxCostPer1K}
-                  onChange={(e) => setMaxCostPer1K(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-max-p95">Max P95 Latency (ms, optional)</Label>
-                <Input
-                  id="rsi-max-p95"
-                  type="number"
-                  step="50"
-                  min="0"
-                  placeholder="e.g. 1500"
-                  value={maxP95Ms}
-                  onChange={(e) => setMaxP95Ms(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-max-err">Max Error Rate (0 - 1, optional)</Label>
-                <Input
-                  id="rsi-max-err"
-                  type="number"
-                  step="0.005"
-                  min="0"
-                  max="1"
-                  placeholder="e.g. 0.02"
-                  value={maxErrorRate}
-                  onChange={(e) => setMaxErrorRate(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-subtle-foreground">Goal</span>
+              <RadioGroup value={goal} onValueChange={setGoal} aria-label="Goal" className="gap-2">
+                {goals.map((option) => (
+                  <label
+                    key={option.id}
+                    className={cn(
+                      'flex gap-3 rounded-lg border bg-card px-3 py-2.5 transition-[border-color,box-shadow]',
+                      goal === option.id
+                        ? 'border-primary shadow-[0_0_0_3px_var(--ring)]'
+                        : 'border-border hover:border-border-strong',
+                    )}
+                  >
+                    <RadioGroupItem value={option.id} className="mt-0.5" />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-[13px] font-medium">{option.title}</span>
+                      <span className="text-xs text-muted-foreground">{option.summary}</span>
+                    </span>
+                  </label>
+                ))}
+              </RadioGroup>
             </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Autonomy Mode</Label>
-                <Select value={autonomyMode} onValueChange={setAutonomyMode} disabled={!allowWrite}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AUTONOMY_MODES.map((m) => (
-                      <SelectItem key={m.value} value={m.value}>
-                        {m.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Decision Model Backend</Label>
-                <Select
-                  value={decisionBackend}
-                  onValueChange={setDecisionBackend}
-                  disabled={!allowWrite}
+            <Collapsible>
+              <CollapsibleTrigger className="group flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+                <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" />
+                Advanced
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-3">
+                <Field
+                  label="Graded answers a decision needs to move"
+                  htmlFor="rsi-min-answers"
+                  error={answersError}
+                  hint="Fewer moves sooner, on less evidence."
                 >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DECISION_BACKENDS.map((b) => (
-                      <SelectItem key={b.value} value={b.value}>
-                        {b.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <Input
+                    id="rsi-min-answers"
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={minAnswers}
+                    onChange={(event) => setMinAnswers(event.target.value)}
+                    className="w-28 tabular"
+                  />
+                </Field>
+              </CollapsibleContent>
+            </Collapsible>
+            <Button
+              onClick={() => void run()}
+              disabled={
+                !writable || !status.engine.ready || running || starting || Boolean(answersError)
+              }
+              data-testid="rsi-run"
+            >
+              {running || starting ? <Loader2 className="animate-spin" /> : <Play />}
+              {running ? 'Running…' : 'Run Self-Evolution'}
+            </Button>
+            <p className="-mt-2 text-xs text-muted-foreground">
+              It reads Router Replay and proposes; it changes nothing until you accept.
+            </p>
+          </Card>
+          <div className="flex min-w-0 flex-col gap-6">
+            {running ? <RunningCard status={status} /> : null}
+            {!running && status.run.state === 'failed' ? (
+              <div data-testid="rsi-failed">
+                <Alert tone="danger" title="The run failed">
+                  {status.run.error}
+                </Alert>
               </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-decision-model">Decision Model Name (optional)</Label>
-                <Input
-                  id="rsi-decision-model"
-                  placeholder="e.g. vllm-sr/d3-flash or qwen-2.5-72b"
-                  value={decisionModel}
-                  onChange={(e) => setDecisionModel(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-decision-url">Decision Endpoint URL (optional)</Label>
-                <Input
-                  id="rsi-decision-url"
-                  placeholder="e.g. http://127.0.0.1:8000/v1"
-                  value={decisionURL}
-                  onChange={(e) => setDecisionURL(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-explore">Shadow Explore Rate (0 - 1)</Label>
-                <Input
-                  id="rsi-explore"
-                  type="number"
-                  step="0.05"
-                  min="0"
-                  max="1"
-                  value={exploreRate}
-                  onChange={(e) => setExploreRate(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="rsi-loop-every">Loop Cadence (seconds)</Label>
-                <Input
-                  id="rsi-loop-every"
-                  type="number"
-                  min="10"
-                  step="30"
-                  value={loopEvery}
-                  onChange={(e) => setLoopEvery(e.target.value)}
-                  disabled={!allowWrite}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between rounded-md border px-3 py-2.5">
-              <div>
-                <div className="text-sm font-medium">Scoped Live Canary Gate</div>
-                <div className="text-xs text-muted-foreground">
-                  Validate promoted candidates on a scoped live traffic slice before full rollout.
-                </div>
-              </div>
-              <Switch checked={liveCanary} onCheckedChange={setLiveCanary} disabled={!allowWrite} />
-            </div>
-
-            <div className="flex justify-end">
-              <Button onClick={() => void handleSaveIntent()} disabled={!allowWrite || saving}>
-                <Save className="mr-1.5 h-4 w-4" />
-                {saving ? 'Saving...' : 'Save Intent'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle>Evolution Ledger</CardTitle>
-            <CardDescription>
-              Recent proposals, statistical gate verdicts, and version promotions.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {loop?.last_error && (
-              <Alert tone="danger" className="text-xs">
-                {loop.last_error}
-              </Alert>
-            )}
-
-            {status && status.ledger.length > 0 ? (
-              <div className="max-h-[420px] overflow-auto rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Event</TableHead>
-                      <TableHead>Summary</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {status.ledger.map((row, idx) => (
-                      <TableRow key={`${row.timestamp ?? idx}-${row.kind}-${idx}`}>
-                        <TableCell className="whitespace-nowrap align-top">
-                          <Badge tone="outline">{row.kind || 'event'}</Badge>
-                          {row.timestamp && (
-                            <div className="mt-1 text-[11px] text-muted-foreground">
-                              {row.timestamp}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="break-all text-xs text-muted-foreground">
-                          {summarizeLedgerPayload(row.payload)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            ) : (
-              <EmptyState
-                icon={Sparkles}
-                title="No evolution events yet"
-                description="Save an optimization intent and click Run Once or Start Loop to begin evolving recipes."
+            ) : null}
+            {proposal ? (
+              <ProposalCard
+                proposal={proposal}
+                goals={goals}
+                writable={writable}
+                busy={busy}
+                onAccept={() => void decide('accept')}
+                onReject={() => void decide('reject')}
               />
-            )}
-
-            {loop?.last_output && (
-              <div>
-                <Label className="mb-1 block text-xs">Latest CLI Output</Label>
-                <pre className="max-h-40 overflow-auto rounded-md bg-muted p-2.5 text-[11px] leading-relaxed">
-                  {loop.last_output}
-                </pre>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            ) : !running ? (
+              <Card className="p-0">
+                <EmptyState
+                  icon={Sparkles}
+                  tone="violet"
+                  title="No runs yet"
+                  description="Run Self-Evolution to see what the graded answers say about each decision of the recipe."
+                />
+              </Card>
+            ) : null}
+            {status.history.length ? (
+              <section className="flex flex-col gap-2" aria-labelledby="rsi-history-title">
+                <h2
+                  id="rsi-history-title"
+                  className="flex items-center gap-2 text-[13px] font-semibold"
+                >
+                  <History className="size-4 text-muted-foreground" />
+                  History
+                </h2>
+                <ol className="overflow-hidden rounded-xl border border-border">
+                  {status.history.slice(0, 8).map((entry) => (
+                    <li
+                      key={`${entry.at}-${entry.event}`}
+                      className="flex items-start gap-3 border-b border-border px-3.5 py-2.5 last:border-0"
+                    >
+                      <StatusDot
+                        tone={
+                          entry.event === 'accepted'
+                            ? 'success'
+                            : entry.event === 'failed'
+                              ? 'danger'
+                              : entry.event === 'proposed'
+                                ? 'info'
+                                : 'neutral'
+                        }
+                        className="mt-1.5"
+                      />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-[13px] font-medium">{historyTitle(entry)}</span>
+                        {entry.summary ? (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {entry.summary}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="shrink-0 text-xs text-subtle-foreground">
+                        {goalTitle(goals, entry.goal)} · {relativeTime(entry.at)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </PageContainer>
   )
 }
-
-export default SelfEvolutionPage

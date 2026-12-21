@@ -7,6 +7,8 @@ export default defineConfig({
     '**/evaluation/sr-bench-live.spec.ts',
     '**/evaluation/sr-bench-lifecycle.spec.ts',
     '**/recipe-setup-live.spec.ts',
+    '**/decision-remote-live.spec.ts',
+    '**/self-evolution-live.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

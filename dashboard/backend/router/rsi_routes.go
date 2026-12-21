@@ -6,46 +6,42 @@ import (
 	"github.com/vllm-project/semantic-router/dashboard/backend/auth"
 	"github.com/vllm-project/semantic-router/dashboard/backend/config"
 	"github.com/vllm-project/semantic-router/dashboard/backend/handlers"
+	"github.com/vllm-project/semantic-router/dashboard/backend/routerauth"
 )
 
-func registerRSIRoutes(mux routeRegistrar, cfg *config.Config) *handlers.RSIHandler {
+func registerRSIRoutes(mux routeRegistrar, cfg *config.Config, credentials routerauth.CredentialProvider) *handlers.RSIHandler {
 	h := handlers.NewRSIHandler(handlers.RSIOptions{
 		ConfigPath:   cfg.AbsConfigPath,
+		ConfigDir:    cfg.ConfigDir,
 		RouterAPIURL: cfg.RouterAPIURL,
-		RoutingURL:   cfg.RoutingURL,
 		PythonBin:    cfg.PythonPath,
 		Readonly:     cfg.ReadonlyMode || !cfg.RuntimeConfigWritable,
+		Credentials:  credentials,
 	})
 
 	registerRouteFunc(
 		mux,
-		auth.ProtectedRoute("/api/rsi/status", auth.PermConfigRead, auth.SensitivityOperational, auth.ResourceOwnerConfig, http.MethodGet),
+		auth.ProtectedRoute("/api/rsi/status", auth.PermConfigRead, auth.SensitivityOperational, auth.ResourceOwnerConfig, http.MethodGet).
+			Describe(http.MethodGet, rsiStatusOperation),
 		h.StatusHandler,
 	)
 	registerRouteFunc(
 		mux,
-		auth.ProtectedMutationRoute("/api/rsi/intent", auth.PermConfigWrite, "rsi.intent.update", auth.SensitivityOperational, auth.ResourceOwnerConfig, 1<<20, http.MethodPut),
-		h.SaveIntentHandler,
+		auth.ProtectedMutationRoute("/api/rsi/run", auth.PermConfigDeploy, "rsi.run", auth.SensitivityOperational, auth.ResourceOwnerConfig, 64<<10, http.MethodPost).
+			Describe(http.MethodPost, rsiRunOperation),
+		h.RunHandler,
 	)
 	registerRouteFunc(
 		mux,
-		auth.ProtectedMutationRoute("/api/rsi/run", auth.PermConfigDeploy, "rsi.run", auth.SensitivityOperational, auth.ResourceOwnerConfig, 64<<10, http.MethodPost),
-		h.RunOnceHandler,
+		auth.ProtectedMutationRoute("/api/rsi/accept", auth.PermConfigDeploy, "rsi.accept", auth.SensitivitySecret, auth.ResourceOwnerConfig, 64<<10, http.MethodPost).
+			Describe(http.MethodPost, rsiAcceptOperation),
+		h.AcceptHandler,
 	)
 	registerRouteFunc(
 		mux,
-		auth.ProtectedMutationRoute("/api/rsi/loop/start", auth.PermConfigDeploy, "rsi.loop.start", auth.SensitivityOperational, auth.ResourceOwnerConfig, 64<<10, http.MethodPost),
-		h.StartLoopHandler,
-	)
-	registerRouteFunc(
-		mux,
-		auth.ProtectedMutationRoute("/api/rsi/loop/stop", auth.PermConfigDeploy, "rsi.loop.stop", auth.SensitivityOperational, auth.ResourceOwnerConfig, 64<<10, http.MethodPost),
-		h.StopLoopHandler,
-	)
-	registerRouteFunc(
-		mux,
-		auth.ProtectedMutationRoute("/api/rsi/rollback", auth.PermConfigDeploy, "rsi.rollback", auth.SensitivityOperational, auth.ResourceOwnerConfig, 64<<10, http.MethodPost),
-		h.RollbackHandler,
+		auth.ProtectedMutationRoute("/api/rsi/reject", auth.PermConfigWrite, "rsi.reject", auth.SensitivityOperational, auth.ResourceOwnerConfig, 64<<10, http.MethodPost).
+			Describe(http.MethodPost, rsiRejectOperation),
+		h.RejectHandler,
 	)
 	return h
 }
