@@ -14,6 +14,7 @@ from . import (
     responses,
     speech,
     systemone,
+    systemone_remote,
 )
 from .cache import SessionCacheTracker
 from .fault_schedule import FaultScheduleTracker
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (
         provider_boundary.router,
         systemone.router,
+        systemone_remote.router,
         embeddings.router,
         held_stream.router,
         chat.router,
