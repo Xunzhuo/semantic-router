@@ -57,7 +57,7 @@ func mergeModelFacts(base, replacement map[string]interface{}) {
 // recipe replacement keeps each from the base decision of its recipe and name;
 // the Dashboard deploy keeps the same list.
 func BaseDecisionFields() []string {
-	return []string{"adaptations", "reliability", "fallback", "output_contract", "output_contract_spec", "annotations"}
+	return []string{"adaptations", "reliability", "fallback", "output_contract", "output_contract_spec", "annotations", "handoff"}
 }
 
 // preserveBaseDecisionField carries YAML-only decision policy through a DSL
