@@ -30,7 +30,12 @@ func (r *OpenAIRouter) projectRequestForBackendWithDiagnostics(
 	target llmprotocol.WireFormat,
 	shadows ...*shadowTarget,
 ) (llmprotocol.Request, llmprotocol.Diagnostics, error) {
-	projected, systemDiagnostics := r.projectSystemMessages(ctx, request, model, target)
+	// First of all, since it decides which system messages there are.
+	projected, changeDiagnostics, err := r.projectConversationChanges(ctx, request, model, target)
+	if err != nil {
+		return request, nil, err
+	}
+	projected, systemDiagnostics := r.projectSystemMessages(ctx, projected, model, target)
 	// An OpenAI-hosted Responses target leaves out unsigned thinking, so the
 	// signatures go before that projection runs.
 	projected, signatureDiagnostics, err := r.projectReasoningSignatures(ctx, projected, target)
@@ -69,9 +74,38 @@ func (r *OpenAIRouter) projectRequestForBackendWithDiagnostics(
 	projected, extraContentDiagnostics := r.projectToolCallExtraContent(ctx, projected, model, target)
 	projected = r.projectToolCallIDs(ctx, projected, model)
 	projected = r.projectReasoningSigners(ctx, projected, model, target)
-	return projected, slices.Concat(systemDiagnostics, signatureDiagnostics, reasoningDiagnostics, historyDiagnostics, budgetDiagnostics, verbosityDiagnostics,
+	return projected, slices.Concat(changeDiagnostics, systemDiagnostics, signatureDiagnostics, reasoningDiagnostics, historyDiagnostics, budgetDiagnostics, verbosityDiagnostics,
 		metadataDiagnostics, samplingDiagnostics, toolChoiceDiagnostics, fileDiagnostics, storeDiagnostics, capabilityDiagnostics, serverToolDiagnostics,
 		customToolDiagnostics, cacheDiagnostics, bindingDiagnostics, otherDiagnostics, extraContentDiagnostics), err
+}
+
+// projectConversationChanges sends the changes a Messages client made in the
+// middle of its conversation as it made them, to a Messages backend that is said
+// to take them (config.ModelParams.MidConversationChanges), and translated to
+// any other.
+func (r *OpenAIRouter) projectConversationChanges(
+	ctx *RequestContext,
+	request llmprotocol.Request,
+	model string,
+	target llmprotocol.WireFormat,
+) (llmprotocol.Request, llmprotocol.Diagnostics, error) {
+	takes := r != nil && r.Config != nil && r.Config.ModelConfig[model].MidConversationChanges
+	return llmprotocol.ProjectConversationChanges(request, target, takes, r.acceptedLosses(ctx))
+}
+
+// refuseConversationChanges refuses deferred tools before anything is routed,
+// where the operator doesn't accept to lose them and no model could take them.
+// With a model that does, the choice of the model says how it goes on.
+func (r *OpenAIRouter) refuseConversationChanges(ctx *RequestContext, request llmprotocol.Request) error {
+	if r.Config != nil {
+		for _, params := range r.Config.ModelConfig {
+			if params.MidConversationChanges {
+				return nil
+			}
+		}
+	}
+	_, _, err := llmprotocol.ProjectConversationChanges(request, llmprotocol.AnthropicMessagesV1, false, r.acceptedLosses(ctx))
+	return err
 }
 
 // projectBlockBinding keeps what the client asks for thinking whose prefix

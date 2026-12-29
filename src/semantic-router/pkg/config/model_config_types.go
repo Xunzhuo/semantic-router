@@ -117,6 +117,11 @@ type ModelParams struct {
 	// Anthropic's own API does. A gateway in front of a Claude can refuse a
 	// request that has it.
 	ThinkingBlockBinding bool `yaml:"-" json:"-"`
+	// MidConversationChanges says that they take what a Messages client changes
+	// about its request in the middle of a conversation as it sent it: deferred
+	// tools, tool changes in a system message, and one that ends by itself
+	// (llmprotocol.ProjectConversationChanges). Anthropic's own API does.
+	MidConversationChanges bool `yaml:"-" json:"-"`
 	// ReasoningHistory is what the model's Chat Completions backends do with the
 	// reasoning of earlier replies (llmprotocol.ReasoningHistory).
 	ReasoningHistory string `yaml:"reasoning_history,omitempty"`
