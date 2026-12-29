@@ -244,6 +244,10 @@ func replayUserTurnIndex(ctx *RequestContext) int {
 	} else if ctx.SemanticRequest != nil {
 		messages = ctx.SemanticRequest.Messages
 	}
+	return userTurnIndex(ctx, messages)
+}
+
+func userTurnIndex(ctx *RequestContext, messages []llmprotocol.Message) int {
 	userMessages := 0
 	for _, message := range messages {
 		if message.Role == llmprotocol.RoleUser && !message.WithToolResults {
